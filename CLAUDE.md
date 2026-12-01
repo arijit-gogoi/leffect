@@ -103,8 +103,11 @@ specifications/     -- the runtime design, one file per topic
   PubSub.
 - **M5, equality:** Equal and Hash; below the cut line, equality for Cause,
   Exit, `Cause.Done` and Context.
-- **Later:** Schedule, Clock/Random services, logging/tracing, then Stream,
-  Schema, STM, platform modules.
+- **M6, Clock and Random:** the Clock service on the fiber's scheduler, `sleep`
+  through it, `delay`, `timed`, `Fiber.getCurrent`, the Random service; below
+  the cut line, `Random.withSeed`.
+- **Later:** Schedule, logging/tracing, then Stream, Schema, STM, platform
+  modules.
 
 ## Reference
 
@@ -124,6 +127,9 @@ specifications/     -- the runtime design, one file per topic
   - Part V (files `44`–`48`) covers M5: Equal, Hash, equality for the
     runtime's values, and the M5 spec list. The user approved it on
     2026-12-01.
+  - Part VI (files `51`–`55`) covers M6: Clock, `sleep`, `delay` and
+    `timed`, Random, `withSeed`, and the M6 spec list. It waits for
+    approval.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of

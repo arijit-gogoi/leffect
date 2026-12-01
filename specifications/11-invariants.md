@@ -78,3 +78,12 @@ Each of these becomes at least one spec.
 29. **Equality and hashing end, and don't raise, on built-in values** (M5),
     cycles included. Only a user `__equals` or `__hash` can raise,
     and the next call starts clean (§44.5).
+30. **With the default Clock, time is the scheduler's** (M6 design). `sleep`,
+    `timeout` and the clock's times all read the fiber's scheduler. Under the
+    test scheduler, nothing reads the host's clock (§51.2).
+31. **The current fiber is the one whose loop runs** (M6 design). It is
+    restored when a loop returns, nested loops included, and is nil outside
+    every loop (§51.4).
+32. **A seed repeats** (M6 design). `withSeed` draws the same numbers on
+    every run and on both runtimes, and they are v4's numbers for the same
+    seed (§54).

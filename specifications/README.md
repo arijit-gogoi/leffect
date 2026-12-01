@@ -13,7 +13,8 @@ built the same day, the items below the cut line included. The M4 design
 built the same day, the items below the cut line included. The M5 design
 (Part V, §44–§50) was drafted on 2026-11-26 and approved on 2026-12-01,
 with decisions 66 and 68 changed to follow v4. M5 was built the same day,
-the items below the cut line included.
+the items below the cut line included. The M6 design (Part VI, §51–§57)
+was drafted on 2026-12-01, and waits for approval.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are
@@ -119,3 +120,19 @@ behalf.
 | [46-hash.md](46-hash.md) | §46 Hash |
 | [47-runtime-values.md](47-runtime-values.md) | §47 Cause, Exit, Done and Context |
 | [48-m5-plan.md](48-m5-plan.md) | §48 Specs for M5, §49 Implementation order, §50 Decisions |
+
+### Part VI: M6
+
+Part VI designs M6: the Clock and Random services. It follows 4.1.5's
+`Clock.ts` and `Random.ts`, with the Clock code in `internal/effect.ts` and
+`internal/random.ts`. It needs Part I's scheduler and Part III's
+`Context.Reference`. The default clock reads the fiber's scheduler, so the
+test scheduler's virtual clock drives it. Below the cut line, `withSeed`
+ports v4's ISAAC generator. §14 lists the deviations, and §57 the decisions
+taken on the user's behalf.
+
+| File | Sections |
+|---|---|
+| [51-clock.md](51-clock.md) | §51 Clock, §52 `sleep`, `delay` and `timed` |
+| [53-random.md](53-random.md) | §53 Random, §54 `withSeed` |
+| [55-m6-plan.md](55-m6-plan.md) | §55 Specs for M6, §56 Implementation order, §57 Decisions |

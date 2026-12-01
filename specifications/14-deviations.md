@@ -52,6 +52,11 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Hash values (M5) | MurmurHash mixing on 32 bits; strings by UTF-16 code unit | Arithmetic mod 2^31 − 1; strings by byte; `Hash.random` counts | No bitwise operators in the common subset (decisions 69 and 70, §46.1). |
 | Equal's API (M5) | `equals(that)` returns a predicate; `byReference`, `makeCompareSet`, `makeCompareMap`, `Hash.optimize` | Not provided | nil is a value, so arity can't select the curried form. Lua has no transparent proxy. The rest wait for HashSet and HashMap (§45). |
 | `Cause.combine` (M5) | Calls user hash and equality methods unguarded | Guards them with `pcall`, and falls back to `==` | The runtime never throws (decision 72, §47.1). |
+| Durations (M6 design) | `Duration.Input`: milliseconds, strings such as `"5 seconds"`, or Duration values | Milliseconds as numbers, as since M1 | No Duration module yet (decision 79, §15). |
+| The default Clock (M6 design) | `Date.now()`, `process.hrtime` and `setTimeout` | The fiber's scheduler: `now`, `after`, and two optional methods | Pure Lua has no millisecond wall clock and no timers. The test scheduler's virtual clock then drives the clock (decisions 76 and 78, §51.2). |
+| Nanoseconds (M6 design) | `bigint` | Floats. Wall-clock nanoseconds hold to about 256 ns | Lua has no bigint (decision 79, §51.1). |
+| `TestClock` (M6 design) | `TestClock` in `effect/testing` | Not provided | The test scheduler's virtual clock plays its role (decision 84, §51.2). |
+| `Effect.timed` (M6 design) | Succeeds with a tuple `[Duration, A]` | Succeeds with a pair `{ ms, value }` | An effect succeeds with one value (decision 81, §52.3). |
 
 Everything else follows 4.1.5:
 - frames and `onPop`/`contAll`;
@@ -132,3 +137,9 @@ Everything else follows 4.1.5:
   for equivalence functions) and `Data` (structural classes and tagged
   errors) build on Equal. M5 leaves both out, and so `makeCompareSet` and
   `makeCompareMap` (§45).
+- **A Duration module (M6):** v4's `Duration` gives units, parsing of
+  strings such as `"5 seconds"`, and arithmetic. Leffect keeps milliseconds
+  as numbers. Schedule may want Duration (decision 79).
+- **Wall time from the monotonic clock (M6):** v4 derives wall nanoseconds
+  from the monotonic clock plus an origin, and re-anchors when they drift
+  apart by more than a second. Leffect reads the two separately (§51.3).
