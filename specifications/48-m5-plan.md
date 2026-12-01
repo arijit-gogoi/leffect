@@ -29,13 +29,14 @@ spec changes.
 - `{ 1, 2 }` and `{ [2] = 2, [1] = 1 }` hash alike, whatever order `pairs`
   takes. `Hash.array({ 1, 2 })` differs from `Hash.array({ 2, 1 })`.
 - `Hash.array` honours a list's `n`, nil items included.
-- A table with a metatable but no `__hash` hashes with `Hash.random`. A table
-  with `__hash` returns what `__hash` returns. A `__hash` that returns a
+- A table with a metatable but no `__hash` hashes from its fields and its
+  metatable: two such tables with equal fields and different metatables hash
+  differently. A table with `__hash` returns what `__hash` returns. A `__hash` that returns a
   non-number raises.
 - **Cycles:** a table that holds itself hashes, and so do two tables that
   hold each other.
-- **No cache across calls:** change a table between two calls, and the second
-  hash reflects the change.
+- **The cache, as in v4:** change a table after hashing it, and its hash
+  stays the same. A table whose hash went through a back edge isn't cached.
 
 **Equal** (§44, §45)
 - Primitives: equal strings, numbers and booleans; `1` and `1.0`; NaN and
@@ -52,17 +53,22 @@ spec changes.
   `{ [{ 1 }] = "a" }`, and not `{ [{ 1 }] = "b" }`. Several keys whose hashes
   collide still match one to one.
 - **Metatables:**
-  - two tables with the same metatable and no `__equals` are equal only if
-    they are the same table;
+  - two tables with the same metatable and no `__equals` compare by their raw
+    fields, as v4's class instances do;
+  - tables with different metatables, or one with a metatable and one
+    without, are never equal;
+  - `__index` and `__pairs` are never used;
   - `__equals` decides when both sides have it, and only after the hashes
     match;
   - one side with `__equals` and one without gives false;
   - `__eq` is never called.
-- `byReferenceUnsafe` makes a plain table compare by reference.
+- `byReferenceUnsafe` makes a table compare by reference.
 - **Cycles:** two tables that each hold themselves are equal, and a cycle
   with a different value inside is not.
-- **No cache across calls:** compare, change one table, and compare again.
-  The second result reflects the change.
+- **The cache, as in v4:** compare two tables, change one, and compare them
+  again. The second result is the cached one. Results from inside a
+  comparison aren't cached: a pair compared deep inside a cycle can still
+  compare differently at the top level.
 - **Errors:** a raising `__equals` propagates, and the next call works.
 - A deep chain of 10,000 nested tables compares and hashes without
   overflowing the stack, and in linear time. If recursion can't reach that
@@ -82,8 +88,9 @@ spec changes.
   - returns the left cause when nothing is added;
   - a raising `__equals` on an error neither raises nor drops anything.
 - **Exit:** equal Successes and Failures; a Success never equals a Failure;
-  an exit never equals another effect; two equal effects that aren't exits
-  compare by reference.
+  an exit never equals another effect; two effects that aren't exits compare
+  by their fields, so `Effect.sync(f)` equals another `Effect.sync(f)` with
+  the same `f`.
 - **Done and Context:** as in §47.3.
 
 ## 49. Implementation order for M5
@@ -92,7 +99,7 @@ These make M5 done:
 
 1. **`leffect.hash`** (§46): `mulmod`, `mix`, `combine`, `string`, `number`,
    `random`, then `hash` with `structure`, `structureKeys`, `array`, the
-   per-call memo and cycles.
+   cache and cycles.
 2. **`leffect.equal`** (§44, §45): `equals` with the path for cycles, key
    matching by hash group, `isEqual`, `asEquivalence` and
    `byReferenceUnsafe`.
@@ -120,7 +127,8 @@ Below the cut line, built last:
 
 On 2026-11-26 the user asked for the next item from the Later list: "Choose
 one that depends on the least number of Parts/milestones." These choices
-were made here, and wait for the user's approval.
+were made here. On 2026-12-01 the user approved them, with two changed to
+follow v4: "Decision 66: follow v4. Decision 68: follow v4. rest approved."
 
 65. **Equal and Hash come next, as M5.** Of the Later items, they alone
     import nothing from the runtime (§44). The others need more:
@@ -130,27 +138,18 @@ were made here, and wait for the user's approval.
 
     Calling this M5 follows the milestone numbering. Equivalence and Data are
     left out (§15).
-66. **A table with a metatable compares by reference,** unless its metatable
-    has `__equals` (§44.1). In v4, class instances without `Equal` compare
-    structurally, Ref and Fiber included. In Leffect, every runtime object
-    (fibers, scopes, schedulers, queues, Refs) is such a table. Its fields
-    reach closures, waitlists, schedulers and cycles. Comparing them
-    structurally would be slow, and wrong as soon as they change. Plain
-    tables compare structurally, as v4's plain objects and arrays do.
-
-    The other choice: compare every table structurally, and require the same
-    metatable. That is closer to v4, but makes `Equal.equals(fiberA,
-    fiberB)` walk both fibers.
+66. **Every table without `__equals` compares structurally, and both must
+    have the same metatable** (§44.2), as v4's class instances compare
+    structurally. The user chose this over the draft, under which a table
+    with a metatable compared by reference. So `Equal.equals(fiberA, fiberB)`
+    walks both fibers, as in v4.
 67. **The protocol is `__equals` and `__hash` on the metatable** (§44.3), read
     with `rawget`. This is the Lua idiom (`__eq`, `__tostring`), and the
     lookup runs no code. `Equal.symbol` and `Hash.symbol` name the fields.
-68. **No cache across calls** (§44.4). v4 caches hashes and outermost results
-    across calls, and says an object must not change after its first hash or
-    comparison. Lua code changes plain tables all the time, so Leffect
-    memoizes only within one top-level call. Results are then always
-    current. The cost is a new walk on each call.
-
-    The other choice: cache across calls in weak tables, with v4's warning.
+68. **Hashes and outermost results are cached across calls** (§44.4), in
+    tables with weak keys, as in v4. So a table must not change after its
+    first hash or comparison. The user chose this over the draft, which
+    memoized only within one call.
 69. **Hashing uses plain arithmetic mod 2^31 − 1** (§46.1). The common subset
     has no bitwise operators. One code path gives the same values on LuaJIT
     and Lua 5.4. Hash values differ from v4's, which can't be matched anyway.

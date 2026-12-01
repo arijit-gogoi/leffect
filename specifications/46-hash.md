@@ -72,24 +72,29 @@ reduced mod P.
 - **Booleans and nil** hash as the strings `"true"`, `"false"` and `"nil"`,
   then `mix`, as v4 hashes `String(v)`.
 - **Functions, coroutines and userdata without `__hash`** get
-  `Hash.random(v)`, and so do tables with a metatable but no `__hash`.
-  `Hash.random` numbers values from a counter, then applies `mix` (decision
-  70). v4 uses `Math.random`, and the number only has to stay the same for
-  the value. A counter doesn't touch `math.random`'s state, and makes failing
-  specs repeatable.
+  `Hash.random(v)`. `Hash.random` numbers values from a counter, then
+  applies `mix` (decision 70). v4 uses `Math.random`, and the number only has
+  to stay the same for the value. A counter doesn't touch `math.random`'s
+  state, and makes failing specs repeatable.
 
 ### 46.3 Tables
 
-- **A plain table** hashes with `Hash.structure`. It starts at 12289, and
-  adds `combine(hash(k), hash(v))` for each entry, mod P. Addition doesn't
-  depend on the order, and `pairs` has none. v4 uses `^` there, for the same
-  reason.
+- **A table without a metatable** hashes with `Hash.structure`. It starts at
+  12289, and adds `combine(hash(k), hash(v))` for each raw entry, mod P.
+  Addition doesn't depend on the order, and `next` has none. v4 uses `^`
+  there, for the same reason.
+- **A table with a metatable but no `__hash`** hashes as
+  `combine(Hash.random(mt), Hash.structure(t))`. Equal tables share a
+  metatable (§44.2), so they hash alike. This stands for v4's walk over the
+  prototype's keys.
 - **`Hash.array`** starts at 6151, and folds `combine(h, hash(item))` over
   the items in order, as v4 does.
 - **A table with `__hash`** returns what `__hash(t)` returns. It must be a
   number. Anything else raises, naming the metatable's `__name` if it has
   one.
+- **A table passed to `Equal.byReferenceUnsafe`** gets `Hash.random(t)`.
+- **The cache** (§44.4): a table's hash is kept across calls, as v4's
+  `hashCache` keeps it.
 - **Cycles.** A table met again while it is being hashed hashes as the string
   `"[Circular]"`, as in v4. A table whose hash went through such a back edge
-  depends on where the walk entered. So it isn't memoized, even within the
-  call (v4's `backEdges`).
+  depends on where the walk entered. So it isn't cached (v4's `backEdges`).

@@ -5,9 +5,9 @@ Part V (M5) of the [Leffect specifications](README.md).
 ## 47. Cause, Exit, Done and Context
 
 Below the cut line. In v4, these values define `[Equal.symbol]` and
-`[Hash.symbol]`. Each has its own metatable in Leffect, so under decision 66
-they would compare by reference. M5 gives each the protocol of §44.3, as v4
-does. This is the only change M5 makes to earlier modules.
+`[Hash.symbol]`. Without them, Leffect would compare these tables field by
+field (§44.2), so a Die's `trace` would count. M5 gives each the protocol of
+§44.3, as v4 does. This is the only change M5 makes to earlier modules.
 
 ### 47.1 Cause
 
@@ -47,8 +47,11 @@ metatable gets the protocol, and it first tells exits from other effects:
   (Success) or causes (Failure) are equal, as v4's exit prototype does
   (`internal/core.ts` 560).
 - **An exit hashes** as `combine(string(_tag), hash(value or cause))`.
-- **Any other effect** compares by reference, and hashes with `Hash.random`.
-  An exit never equals an effect that isn't an exit.
+- **Any other effect** compares and hashes as a table without the protocol
+  would (§44.2, §46.3), as v4's effect primitives do: they have no
+  `[Equal.symbol]`. `leffect.equal` and `leffect.hash` export that rule for
+  the effect metatable as internal functions.
+- An exit never equals an effect that isn't an exit.
 
 ### 47.3 Done and Context
 

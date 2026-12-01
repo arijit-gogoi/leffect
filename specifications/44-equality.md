@@ -24,32 +24,38 @@ that defines its own equality must define a matching hash.
 |---|---|---|
 | nil, booleans, strings | `rawequal` | from the value (§46.2) |
 | numbers | `==`, so `1` equals `1.0` and `-0.0` equals `0`. NaN equals NaN, as in v4 | from the value, so `1` and `1.0` hash alike |
-| functions, coroutines, light userdata | `rawequal` (v4: functions by reference) | a number given to this value once (`Hash.random`) |
+| functions, coroutines, light userdata, and full userdata without `__equals` | `rawequal` (v4: functions by reference) | a number given to this value once (`Hash.random`) |
 | a table or full userdata whose metatable has `__equals` | its `__equals` decides. If only one side has `__equals`, they aren't equal | its metatable's `__hash` |
-| any other table or userdata with a metatable | `rawequal` (decision 66) | `Hash.random` |
-| a plain table (no metatable) | structurally (§44.2) | structurally (§46.3) |
-| a plain table passed to `Equal.byReferenceUnsafe` | `rawequal` | `Hash.random` |
+| any other table | structurally (§44.2), and both must have the same metatable or none (decision 66) | structurally (§46.3) |
+| a table passed to `Equal.byReferenceUnsafe` | `rawequal` | `Hash.random` |
 
 Values of different Lua types are never equal. In Lua 5.4, `1` and `1.0` are
 both of type `"number"`, so they compare by value.
 
-### 44.2 Structural equality of plain tables
+### 44.2 Structural equality of tables
 
-Two plain tables are equal when they have the same keys, and each key's
-values are equal. This is v4's comparison of records and Maps, merged,
-because a Lua table is both:
-- **The entry counts must match.** Counting uses `pairs`, so the array part
-  and the hash part count alike. `{ 1, 2 }` equals `{ [1] = 1, [2] = 2 }`.
+Two tables without `__equals` are equal when they have the same metatable
+(or none), the same keys, and equal values under each key. This is v4's
+comparison of records and Maps, merged, because a Lua table is both:
+- **The metatables must be the same table,** compared with `rawequal`, or
+  both absent. v4 compares class instances structurally, and its key walk
+  includes the prototype's keys (`getAllObjectKeys`). So instances of
+  different classes differ in their inherited methods. Two tables that share
+  a metatable share everything `__index` reaches through it, so comparing
+  the metatables plays the same role. So Leffect's runtime objects (fibers,
+  scopes, queues, Refs) compare structurally, as in v4.
+- **Only raw fields are compared,** read with `pairs` and `rawget`. `pairs`
+  ignores `__pairs` here: the walk uses `next`.
+- **The entry counts must match.** The array part and the hash part count
+  alike. `{ 1, 2 }` equals `{ [1] = 1, [2] = 2 }`.
 - **A key that compares by identity** is looked up with `rawget`. Numbers,
-  strings, booleans, functions, and tables with a metatable but no
-  `__equals` are such keys. A float key that is a whole number is the same
-  key as the integer, as Lua stores it.
-- **A key that compares structurally** is a plain table, or a value with
-  `__equals`. Such keys are matched one to one, within groups of equal key
-  hashes, as v4 matches the entries of a Map (`compareHashed`). For example,
-  `{ [{ 1 }] = "a" }` equals `{ [{ 1 }] = "a" }`, though the two keys are
-  different tables.
-- **The metatable isn't compared,** since both tables have none.
+  strings, booleans, functions, coroutines, userdata without `__equals`, and
+  tables passed to `byReferenceUnsafe` are such keys. A float key that is a
+  whole number is the same key as the integer, as Lua stores it.
+- **Any other key compares structurally.** Such keys are matched one to one,
+  within groups of equal key hashes, as v4 matches the entries of a Map
+  (`compareHashed`). For example, `{ [{ 1 }] = "a" }` equals
+  `{ [{ 1 }] = "a" }`, though the two keys are different tables.
 - **Lists with a field `n`** need nothing special. `n` is a key like any
   other.
 
@@ -89,28 +95,28 @@ local PointMT = {
 
 ### 44.4 Caches
 
-v4 keeps two caches across calls, in WeakMaps:
-- each object's hash;
-- each outermost pair's equality result.
+As in v4, two caches last across calls, in tables with weak keys (decision
+68):
+- **Each table's hash,** unless the walk that computed it went through a
+  cycle's back edge (§46.3). v4's `hashCache`.
+- **Each outermost pair's equality result,** keyed by the first table, then
+  the second. Results computed inside a comparison aren't cached, because
+  they rest on the path's assumptions. v4's `results`.
 
-So v4 says an object must not change after its first hash or comparison.
-Plain Lua tables are the everyday mutable container, so Leffect doesn't keep
-either cache across calls (decision 68):
-- **Within one top-level call** of `Equal.equals` or `Hash.hash`, each
-  table's hash is computed once, then reused. This keeps comparing nested
-  tables linear, since each level checks hashes first.
-- **The memo is dropped when the call returns.** So `t` may change between
-  two calls, and the second call sees the change.
-- `Hash.random` does keep its numbers across calls, in a table with weak
-  keys. It has to, since the number stands for the value's identity.
+So, as v4 warns, **a table must not change after its first hash or
+comparison.** A changed table keeps its old hash, and an outermost pair keeps
+its old result. A table that must stay mutable should define `__equals` and
+`__hash`, or be passed to `byReferenceUnsafe`.
+
+`Hash.random` also keeps its numbers across calls, in a table with weak keys.
 
 ### 44.5 Errors
 
 - On built-in values, `Equal.equals` and `Hash.hash` never raise, and always
   end, cycles included.
 - A raising `__equals` or `__hash` propagates out of the top-level call. The
-  call first clears its path and memo, so the next call starts clean. v4 does
-  the same with `try`/`finally`.
+  call first clears its path and its set of tables being hashed, so the next
+  call starts clean. v4 does the same with `try`/`finally`.
 
 ## 45. Equal
 
@@ -122,7 +128,7 @@ either cache across calls (decision 68):
 | `Equal.isEqual(v)` | Whether `v` is a table or userdata whose metatable has a function `__equals`. |
 | `Equal.symbol` | `"__equals"`, the metatable field (§44.3). |
 | `Equal.asEquivalence()` | Returns `Equal.equals`, as a two-argument function. |
-| `Equal.byReferenceUnsafe(t)` | Marks the plain table `t` to compare by reference, and returns `t`. The mark is kept in a table with weak keys. |
+| `Equal.byReferenceUnsafe(t)` | Marks the table `t` to compare by reference, and returns `t`. The mark is kept in a table with weak keys. |
 
 - **`equals` takes exactly two arguments.** v4's `equals(that)` returns a
   predicate when given one argument. In Lua, `equals(x)` can't be told from

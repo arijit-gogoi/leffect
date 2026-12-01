@@ -11,7 +11,8 @@ design (Part III, §26–§32) was drafted and approved on 2026-11-26, and M3 wa
 built the same day, the items below the cut line included. The M4 design
 (Part IV, §33–§41) was drafted and approved on 2026-11-26, and M4 was
 built the same day, the items below the cut line included. The M5 design
-(Part V, §44–§50) was drafted on 2026-11-26, and awaits approval.
+(Part V, §44–§50) was drafted on 2026-11-26 and approved on 2026-12-01,
+with decisions 66 and 68 changed to follow v4.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are

@@ -121,7 +121,8 @@ specifications/     -- the runtime design, one file per topic
     waking, Ref, Deferred, Latch, Semaphore, Queue, PubSub, and the M4 spec
     list. The user approved it on 2026-11-26.
   - Part V (files `44`–`48`) covers M5: Equal, Hash, equality for the
-    runtime's values, and the M5 spec list. It awaits the user's approval.
+    runtime's values, and the M5 spec list. The user approved it on
+    2026-12-01.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of
