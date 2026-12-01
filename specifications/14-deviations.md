@@ -59,6 +59,7 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | `Effect.timed` (M6; M7) | Succeeds with a tuple `[Duration, A]` | M6: a pair `{ ms, value }`. M7: a pair `{ Duration, value }` | An effect succeeds with one value (decisions 81 and 90, §59). |
 | Duration inputs (M7) | A table of the wrong kind, such as an effect, decodes as an empty object: `zero` | It raises | §14's argument checks (decision 88, §58.2). |
 | Duration's API (M7) | `fromInput`, `toNanos`, `divide`, `fromIso` and `formatIso` return an `Option`; `ReducerSum`, `CombinerMax`, `CombinerMin`, `toJSON` | Not provided | No Option, Reducer or Combiner yet, and no JSON (decisions 89 and 96, §58.3). |
+| Duration arguments (M7) | `sum`, `min`, `max`, `clamp`, `times` and the others take a `Duration`; only the conversions take `Duration.Input` | Every duration argument takes any `Duration.Input` | Shorthand such as `sum(d, "500 millis")`; a Duration decodes to itself, so v4 code behaves the same (decision 99, §58.3). |
 | Keyword names (M7) | `Effect.repeat`, `Schedule.while`, and the options `while` and `until` | `Effect.repeat_`, `Schedule.while_`, `while_` and `until_` | `repeat`, `while` and `until` are Lua keywords (decision 94, §62.1). |
 | Schedule steps (M7) | A step succeeds with a tuple `[Output, Duration]` | A step succeeds with a pair `{ output, duration }` | An effect succeeds with one value (§60.2). |
 | `repeatOrElse`'s metadata (M7) | An `Option` | The metadata, or nil before the first step | No Option type (§15, §62.3). |

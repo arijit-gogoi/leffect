@@ -298,3 +298,6 @@ unless you have a reason not to." These choices were made here. On
 97. **The ground truth comes from v4 under Node** (§63), as it did for ISAAC.
 98. **The cut line** (§64): `concat`, `max` and `min` come last. Duration,
     `repeat_` and `retry` stand without them.
+99. **Every duration argument takes any input** (§58.3). Added during the
+    build, beyond v4, and kept by the user on 2026-12-01: "keep shorthand".
+    v4 takes `Duration.Input` only in its conversions.

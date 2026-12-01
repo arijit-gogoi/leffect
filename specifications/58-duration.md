@@ -112,7 +112,7 @@ ties away from zero, as v4 does for a pair.
 **Every argument that is a duration takes any input.** v4's conversions take
 `Duration.Input`, but its other functions take a `Duration`. Leffect decodes
 every such argument with `fromInputUnsafe`, so `sum(d, "500 millis")` works.
-A Duration decodes to itself, so this only adds to v4's API.
+A Duration decodes to itself, so this only adds to v4's API (decision 99).
 
 Each follows v4's function term for term, its edge cases included. For
 example, `sum(infinity, negativeInfinity)` is `zero`, and `divideUnsafe`
