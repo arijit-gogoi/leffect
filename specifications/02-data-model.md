@@ -25,8 +25,9 @@ flat list.
 - `Cause.combine(a, b)`:
   - If either cause is empty, the other comes back unchanged.
   - Otherwise the result is `a`'s reasons followed by `b`'s, keeping only the
-    first of each set of equal reasons. Two reasons are equal when they are
-    the same table, or have the same `_tag` and raw-equal (`==`) payloads.
+    first of each set of equal reasons. Two reasons are equal when they have
+    the same `_tag` and equal payloads under `Equal` (§47.1). Until M5, the
+    payloads had to be raw-equal (`==`).
   - This is 4.1.5's `causeCombine`, which dedupes the concatenation under
     `Equal`. M1 compared `b`'s reasons only against `a`'s.
 - `Cause.fromReasons(list)` keeps every reason, duplicates included, like v4's

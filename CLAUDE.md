@@ -43,9 +43,9 @@ services/layers. Effect TS's behavior is the reference: when in doubt, match it.
 
 ```
 src/leffect/
-  init.lua          -- public entry: Cause, Context, Deferred, Effect, Exit, Fiber,
-                    -- Latch, Layer, PubSub, Queue, Ref, Scope, Semaphore,
-                    -- SynchronizedRef, run
+  init.lua          -- public entry: Cause, Context, Deferred, Effect, Equal, Exit,
+                    -- Fiber, Hash, Latch, Layer, PubSub, Queue, Ref, Scope,
+                    -- Semaphore, SynchronizedRef, run
   core.lua          -- effect representation: shared metatable, op names, primitives
   effect.lua        -- public API: constructors, combinators, runners
   exit.lua
@@ -59,6 +59,7 @@ src/leffect/
   ref.lua, synchronizedref.lua
   deferred.lua, latch.lua, semaphore.lua
   queue.lua, pubsub.lua
+  equal.lua, hash.lua -- structural equality and hashing
   scheduler/test.lua
   scheduler/luv.lua -- luv adapter; luv is optional
 spec/               -- busted specs
