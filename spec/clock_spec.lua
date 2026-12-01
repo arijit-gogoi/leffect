@@ -1,9 +1,11 @@
--- Clock, sleep, delay and timed (specifications/51-clock.md §51–§52), and
--- the current fiber (§51.4).
+-- Clock, sleep, delay and timed (specifications/51-clock.md §51–§52), with
+-- the durations of specifications/58-duration.md §59, and the current fiber
+-- (§51.4).
 
 local leffect = require("leffect")
 local Cause = leffect.Cause
 local Clock = leffect.Clock
+local Duration = leffect.Duration
 local Effect = leffect.Effect
 local Fiber = leffect.Fiber
 local TestScheduler = require("leffect.scheduler.test")
@@ -101,8 +103,8 @@ describe("Clock", function()
       clock.currentTimeMillis = Effect.succeed(7)
       clock.currentTimeNanos = Effect.succeed(7e6)
       clock.monotonicTimeNanos = Effect.succeed(0)
-      function clock.sleep(_, ms)
-        log[#log + 1] = ms
+      function clock.sleep(_, duration)
+        log[#log + 1] = duration
         return Effect.void
       end
       return clock
@@ -124,7 +126,10 @@ describe("Clock", function()
       local found, err = Cause.findError(h.causeOf(result[2]))
       assert.is_true(found)
       assert.are.equal("TimeoutError", err._tag)
-      assert.are.same({ 1000, 500 }, log)
+      assert.are.equal(2, #log)
+      assert.is_true(Duration.isDuration(log[1]) and Duration.isDuration(log[2]))
+      assert.are.equal(1000, Duration.toMillis(log[1]))
+      assert.are.equal(500, Duration.toMillis(log[2]))
     end)
   end)
 
@@ -149,13 +154,63 @@ describe("Clock", function()
       h.assertInterrupted(fiber.exit)
     end)
 
-    it("dies for a time that isn't a number", function()
-      ---@diagnostic disable-next-line: param-type-mismatch
-      local exit = scheduler:run(Effect.sleep("10"))
-      local found, defect = Cause.findDefect(h.causeOf(exit))
-      assert.is_true(found)
-      assert.matches("ms must be a number", tostring(defect))
+    it("dies with Invalid Input for an input that isn't a duration", function()
+      for _, input in ipairs({ "10", "infinity" }) do
+        local exit = scheduler:run(Effect.sleep(input))
+        local found, defect = Cause.findDefect(h.causeOf(exit))
+        assert.is_true(found)
+        assert.matches("^Invalid Input: " .. input, tostring(defect))
+      end
     end)
+
+    it("ends at the same time for every form of the same duration", function()
+      for _, input in ipairs({ 1000, "1 second", { seconds = 1 }, Duration.seconds(1), { 1, 0 } }) do
+        local s = TestScheduler.new()
+        local fiber = h.started(s, Effect.sleep(input):as("woke"))
+        s:advance(999)
+        assert.is_nil(fiber.exit)
+        s:advance(1)
+        assert.are.equal("woke", h.valueOf(fiber.exit))
+      end
+    end)
+
+    it("never ends for Infinity, and sets no timer", function()
+      local fiber = h.started(scheduler, Effect.sleep("Infinity"))
+      assert.are.equal(0, scheduler:pendingTimers())
+      scheduler:runAll()
+      assert.is_nil(fiber.exit)
+    end)
+
+    it("only yields for -Infinity", function()
+      local fiber = scheduler:fork(Effect.sleep(Duration.negativeInfinity):as("woke"))
+      scheduler:flush()
+      assert.are.equal("woke", h.valueOf(fiber.exit))
+    end)
+  end)
+
+  it("delay, timeout and timeoutOrElse take any duration input", function()
+    local ran = {}
+    local eff = Effect.sync(function()
+      ran[#ran + 1] = scheduler:now()
+    end)
+    h.started(scheduler, eff:delay("100 millis"))
+    h.started(scheduler, eff:delay({ milliseconds = 100 }))
+    local timedOut = h.started(scheduler, Effect.never:timeout("50 millis"))
+    local orElse = h.started(
+      scheduler,
+      Effect.never:timeoutOrElse(Duration.millis(60), function()
+        return Effect.succeed("else")
+      end)
+    )
+    scheduler:advance(50)
+    local found, err = Cause.findError(h.causeOf(timedOut.exit))
+    assert.is_true(found)
+    assert.are.equal("TimeoutError", err._tag)
+    assert.is_nil(orElse.exit)
+    scheduler:advance(10)
+    assert.are.equal("else", h.valueOf(orElse.exit))
+    scheduler:advance(40)
+    assert.are.same({ 100, 100 }, ran)
   end)
 
   it("delay runs the effect after the time, and not before", function()
@@ -174,10 +229,14 @@ describe("Clock", function()
   end)
 
   describe("timed", function()
-    it("succeeds with the elapsed milliseconds and the value", function()
-      local exit = scheduler:run(Effect.timed(Effect.sleep(40):as("v")))
-      assert.are.same({ 40, "v" }, h.valueOf(exit))
-      assert.are.same({ 40, nil }, h.valueOf(scheduler:run(Effect.sleep(40):timed())))
+    it("succeeds with the elapsed time as a Duration, and the value", function()
+      local result = h.valueOf(scheduler:run(Effect.timed(Effect.sleep(40):as("v"))))
+      assert.is_true(Duration.isDuration(result[1]))
+      assert.is_true(Duration.equals(result[1], Duration.millis(40)))
+      assert.are.equal("v", result[2])
+      local other = h.valueOf(scheduler:run(Effect.sleep(40):timed()))
+      assert.are.equal(40, Duration.toMillis(other[1]))
+      assert.is_nil(other[2])
     end)
 
     it("lets a failure through", function()

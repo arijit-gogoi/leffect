@@ -11,11 +11,13 @@
 --- with the fields of `leffect.Clock`.
 
 local Context = require("leffect.context")
+local Duration = require("leffect.duration")
 local Fiber = require("leffect.fiber")
 local core = require("leffect.core")
 
-local error, floor, osTime, type = error, math.floor, os.time, type
+local floor, osTime = math.floor, os.time
 local huge = math.huge
+local toMillis = Duration.toMillis
 
 ---@class leffect.Clock
 ---@field currentTimeMillisUnsafe fun(self: leffect.Clock): number Wall clock, whole milliseconds.
@@ -24,7 +26,7 @@ local huge = math.huge
 ---@field currentTimeNanos leffect.Effect
 ---@field monotonicTimeNanosUnsafe fun(self: leffect.Clock): number From an arbitrary start.
 ---@field monotonicTimeNanos leffect.Effect
----@field sleep fun(self: leffect.Clock, ms: number): leffect.Effect
+---@field sleep fun(self: leffect.Clock, duration: leffect.Duration): leffect.Effect
 
 local Clock = {}
 
@@ -88,15 +90,15 @@ defaultClock.monotonicTimeNanos = core.sync(monotonicNanos)
 
 local never = core.async(function() end)
 
---- v4's `sleepMillis` (§52.1): no wait for 0 or less, or NaN; forever for
---- `math.huge`; otherwise a timer on the fiber's scheduler.
----@param ms number
+--- v4's `sleepMillis` on the duration's milliseconds (§59): no wait for 0
+--- or less; forever for an infinite duration; otherwise a timer on the
+--- fiber's scheduler. It takes any duration input, though a Clock is only
+--- promised a Duration.
+---@param duration leffect.Duration
 ---@return leffect.Effect
-function defaultClock:sleep(ms) -- luacheck: ignore 212
-  if type(ms) ~= "number" then
-    error("Clock.sleep: ms must be a number, got " .. type(ms), 2)
-  end
-  if ms ~= ms or ms <= 0 then
+function defaultClock:sleep(duration) -- luacheck: ignore 212
+  local ms = toMillis(duration)
+  if ms <= 0 then
     return core.yieldNow
   elseif ms == huge then
     return never

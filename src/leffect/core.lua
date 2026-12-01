@@ -56,10 +56,16 @@
 ---@field scoped fun(self: leffect.Effect): leffect.Effect
 ---@field race fun(self: leffect.Effect, that: leffect.Effect): leffect.Effect
 ---@field raceFirst fun(self: leffect.Effect, that: leffect.Effect): leffect.Effect
----@field timeout fun(self: leffect.Effect, ms: number): leffect.Effect
----@field timeoutOrElse fun(self: leffect.Effect, ms: number, orElse: fun(): leffect.Effect): leffect.Effect
----@field delay fun(self: leffect.Effect, ms: number): leffect.Effect
+---@field timeout fun(self: leffect.Effect, duration: leffect.Duration.Input): leffect.Effect
+---@field timeoutOrElse fun(self: leffect.Effect, duration: leffect.Duration.Input, orElse: function): leffect.Effect
+---@field delay fun(self: leffect.Effect, duration: leffect.Duration.Input): leffect.Effect
 ---@field timed fun(self: leffect.Effect): leffect.Effect
+---@field repeat_ fun(self: leffect.Effect, policy: leffect.Schedule|leffect.Schedule.Options): leffect.Effect
+---@field repeatOrElse fun(self: leffect.Effect, policy: leffect.Schedule, orElse: function): leffect.Effect
+---@field retry fun(self: leffect.Effect, policy: leffect.Schedule|leffect.Schedule.Options): leffect.Effect
+---@field retryOrElse fun(self: leffect.Effect, policy: leffect.Schedule, orElse: function): leffect.Effect
+---@field schedule fun(self: leffect.Effect, policy: leffect.Schedule): leffect.Effect
+---@field scheduleFrom fun(self: leffect.Effect, initial: any, policy: leffect.Schedule): leffect.Effect
 ---@field as fun(self: leffect.Effect, value: any): leffect.Effect
 ---@field asVoid fun(self: leffect.Effect): leffect.Effect
 

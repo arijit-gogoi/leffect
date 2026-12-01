@@ -7,6 +7,7 @@
 local Cause = require("leffect.cause")
 local Clock = require("leffect.clock")
 local Context = require("leffect.context")
+local Duration = require("leffect.duration")
 local Fiber = require("leffect.fiber")
 local Scope = require("leffect.scope")
 local core = require("leffect.core")
@@ -225,41 +226,44 @@ Effect.never = core.async(function() end)
 --- An effect that lets the other fibers run, then succeeds with nil.
 Effect.yieldNow = core.yieldNow
 
---- An effect that succeeds with nil after `ms` milliseconds of the fiber's
---- Clock (specifications/51-clock.md §52.1). The default Clock uses the
---- fiber's scheduler. 0 or less, or NaN, only yields; `math.huge` never ends;
---- a non-number dies.
----@param ms number
+local fromInputUnsafe = Duration.fromInputUnsafe
+
+--- An effect that succeeds with nil after `duration` on the fiber's Clock
+--- (specifications/58-duration.md §59). `duration` is any duration input; a
+--- number means milliseconds. The default Clock uses the fiber's scheduler.
+--- 0 or less only yields; an infinite duration never ends; an invalid input
+--- dies with `Invalid Input: <input>`.
+---@param duration leffect.Duration.Input
 ---@return leffect.Effect
-function Effect.sleep(ms)
+function Effect.sleep(duration)
   return Clock.clockWith(function(clock)
-    return clock:sleep(ms)
+    return clock:sleep(fromInputUnsafe(duration))
   end)
 end
 
 --- Calls `f` with the fiber's Clock. `f` returns an effect.
 Effect.clockWith = Clock.clockWith
 
---- Sleeps for `ms` milliseconds, then runs `self` (§52.2).
+--- Sleeps for `duration`, then runs `self` (§52.2, §59).
 ---@param self leffect.Effect
----@param ms number
+---@param duration leffect.Duration.Input
 ---@return leffect.Effect
-function Effect.delay(self, ms)
-  return core.flatMap(Effect.sleep(ms), function()
+function Effect.delay(self, duration)
+  return core.flatMap(Effect.sleep(duration), function()
     return self
   end)
 end
 
---- Runs `self`, and succeeds with a pair `{ ms, value }`: the elapsed time on
---- the Clock's monotonic clock, in milliseconds, and `self`'s value (§52.3).
---- A failure passes through unchanged.
+--- Runs `self`, and succeeds with a pair `{ duration, value }`: the elapsed
+--- time on the Clock's monotonic clock, as a Duration, and `self`'s value
+--- (§52.3, §59). A failure passes through unchanged.
 ---@param self leffect.Effect
 ---@return leffect.Effect
 function Effect.timed(self)
   return Clock.clockWith(function(clock)
     local start = clock:monotonicTimeNanosUnsafe()
     return core.map(self, function(a)
-      return { (clock:monotonicTimeNanosUnsafe() - start) / 1e6, a }
+      return { Duration.nanos(clock:monotonicTimeNanosUnsafe() - start), a }
     end)
   end)
 end
@@ -827,25 +831,95 @@ function Effect.raceFirst(self, that)
   return race({ self, that }, true)
 end
 
---- Runs `self`, but if it takes longer than `ms` milliseconds, interrupts it
---- and continues with `orElse()` instead.
+--- Runs `self`, but if it takes longer than `duration`, interrupts it and
+--- continues with `orElse()` instead. `duration` is any duration input.
 ---@param self leffect.Effect
----@param ms number
+---@param duration leffect.Duration.Input
 ---@param orElse fun(): leffect.Effect
 ---@return leffect.Effect
-function Effect.timeoutOrElse(self, ms, orElse)
-  return Effect.raceFirst(self, core.flatMap(Effect.sleep(ms), orElse))
+function Effect.timeoutOrElse(self, duration, orElse)
+  return Effect.raceFirst(self, core.flatMap(Effect.sleep(duration), orElse))
 end
 
---- Runs `self`, but if it takes longer than `ms` milliseconds, interrupts it
---- and fails with `Cause.TimeoutError()`.
+--- Runs `self`, but if it takes longer than `duration`, interrupts it and
+--- fails with `Cause.TimeoutError()`. `duration` is any duration input.
 ---@param self leffect.Effect
----@param ms number
+---@param duration leffect.Duration.Input
 ---@return leffect.Effect
-function Effect.timeout(self, ms)
-  return Effect.timeoutOrElse(self, ms, function()
+function Effect.timeout(self, duration)
+  return Effect.timeoutOrElse(self, duration, function()
     return Effect.fail(Cause.TimeoutError())
   end)
+end
+
+-- Repeating and retrying (specifications/62-repetition.md §62) --------------
+
+-- leffect.schedule requires this module, so it is required on first use
+-- (decision 95).
+local Schedule
+
+local function schedule()
+  Schedule = Schedule or require("leffect.schedule")
+  return Schedule
+end
+
+--- Runs `self`, then feeds each success value to the schedule, until the
+--- schedule is done (§62.3). With a schedule, succeeds with its last output;
+--- with an options table (`schedule`, `while_`, `until_`, `times`), with
+--- `self`'s last value. A recoverable error stops the loop and fails with it.
+---@param self leffect.Effect
+---@param scheduleOrOptions leffect.Schedule|leffect.Schedule.Options
+---@return leffect.Effect
+function Effect.repeat_(self, scheduleOrOptions)
+  return schedule()._repeat(self, scheduleOrOptions)
+end
+
+--- `repeat_`, but a recoverable error gives `orElse(err, meta)`, where `meta`
+--- is the last step's metadata, or nil when the first run failed.
+---@param self leffect.Effect
+---@param policy leffect.Schedule
+---@param orElse fun(err: any, meta: leffect.Schedule.Metadata?): leffect.Effect
+---@return leffect.Effect
+function Effect.repeatOrElse(self, policy, orElse)
+  return schedule()._repeatOrElse(self, policy, orElse)
+end
+
+--- Runs `self`; on a recoverable error, feeds the error to the schedule and
+--- runs `self` again, until it succeeds or the schedule is done (§62.4). Then
+--- it fails with the last error. Defects and interrupts are never retried.
+--- Takes a schedule or an options table, as `repeat_` does.
+---@param self leffect.Effect
+---@param scheduleOrOptions leffect.Schedule|leffect.Schedule.Options
+---@return leffect.Effect
+function Effect.retry(self, scheduleOrOptions)
+  return schedule()._retry(self, scheduleOrOptions)
+end
+
+--- `retry`, but when the schedule is done gives `orElse(lastError, output)`.
+---@param self leffect.Effect
+---@param policy leffect.Schedule
+---@param orElse fun(err: any, output: any): leffect.Effect
+---@return leffect.Effect
+function Effect.retryOrElse(self, policy, orElse)
+  return schedule()._retryOrElse(self, policy, orElse)
+end
+
+--- Steps the schedule with `initial` first, and runs `self` after each delay,
+--- feeding it each success value (§62.5). Succeeds with the last output.
+---@param self leffect.Effect
+---@param initial any
+---@param policy leffect.Schedule
+---@return leffect.Effect
+function Effect.scheduleFrom(self, initial, policy)
+  return schedule()._scheduleFrom(self, initial, policy)
+end
+
+--- `scheduleFrom` with the input nil: `self` runs only after the first delay.
+---@param self leffect.Effect
+---@param policy leffect.Schedule
+---@return leffect.Effect
+function Effect.schedule(self, policy)
+  return schedule()._scheduleFrom(self, nil, policy)
 end
 
 -- forEach and all (specifications/22-foreach.md §22) ------------------------
@@ -1413,5 +1487,11 @@ methods.timeout = Effect.timeout
 methods.timeoutOrElse = Effect.timeoutOrElse
 methods.delay = Effect.delay
 methods.timed = Effect.timed
+methods.repeat_ = Effect.repeat_
+methods.repeatOrElse = Effect.repeatOrElse
+methods.retry = Effect.retry
+methods.retryOrElse = Effect.retryOrElse
+methods.schedule = Effect.schedule
+methods.scheduleFrom = Effect.scheduleFrom
 
 return Effect
