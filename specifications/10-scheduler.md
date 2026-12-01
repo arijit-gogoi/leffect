@@ -12,7 +12,12 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 ---@field after fun(self, ms: number, task: fun()): fun() -- returns cancel
 ---@field now fun(self): number                           -- milliseconds
 ---@field maxOpsBeforeYield integer?                      -- default 2048
+---@field currentTimeNanos (fun(self): number)?           -- M6: wall clock, optional
+---@field monotonicTimeNanos (fun(self): number)?         -- M6: optional
 ```
+
+The two optional methods give the default Clock its time (§51.3). Without
+them, it uses `now()`.
 
 Leave priorities out for now (v4 has them). Add them if fairness problems show
 up.

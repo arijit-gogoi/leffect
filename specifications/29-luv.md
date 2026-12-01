@@ -96,6 +96,9 @@ end
   alive.
 - `now()` is `uv.now()`: milliseconds since an arbitrary start, cached at the
   start of each iteration. It measures durations; it isn't wall-clock time.
+- For the default Clock (M6, §51.3), `currentTimeNanos()` reads
+  `uv.gettimeofday()`, and is absent when luv lacks it.
+  `monotonicTimeNanos()` is `uv.hrtime()`, which isn't cached per iteration.
 
 ### 29.4 Errors in tasks
 
