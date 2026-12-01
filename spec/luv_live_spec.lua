@@ -22,6 +22,7 @@ end
 
 local leffect = require("leffect")
 local Cause = leffect.Cause
+local Clock = leffect.Clock
 local Effect = leffect.Effect
 local LuvScheduler = require("leffect.scheduler.luv")
 local h = require("spec.helpers")
@@ -70,6 +71,23 @@ describe("luv scheduler, live", function()
     uv.run("default")
     assert.are.equal(1, #exits)
     assert.are.equal("done", h.valueOf(exits[1]))
+  end)
+
+  it("gives the Clock the wall clock, and a monotonic time that moves within a tick", function()
+    local scheduler = LuvScheduler.new({ uv = uv })
+    local program = Effect.gen(function(run)
+      local wall = run(Clock.currentTimeMillis)
+      local before = run(Clock.monotonicTimeNanos)
+      local x = 0
+      for i = 1, 1e6 do
+        x = x + i
+      end
+      local after = run(Clock.monotonicTimeNanos)
+      return { wall, after > before, x > 0 }
+    end)
+    local result = h.valueOf(scheduler:run(program))
+    assert.is_true(math.abs(result[1] - os.time() * 1000) < 2000)
+    assert.is_true(result[2])
   end)
 
   it("lets a timer fire between the batches of a busy fiber", function()

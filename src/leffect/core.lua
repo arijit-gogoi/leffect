@@ -58,6 +58,8 @@
 ---@field raceFirst fun(self: leffect.Effect, that: leffect.Effect): leffect.Effect
 ---@field timeout fun(self: leffect.Effect, ms: number): leffect.Effect
 ---@field timeoutOrElse fun(self: leffect.Effect, ms: number, orElse: fun(): leffect.Effect): leffect.Effect
+---@field delay fun(self: leffect.Effect, ms: number): leffect.Effect
+---@field timed fun(self: leffect.Effect): leffect.Effect
 ---@field as fun(self: leffect.Effect, value: any): leffect.Effect
 ---@field asVoid fun(self: leffect.Effect): leffect.Effect
 

@@ -5,6 +5,7 @@
 --- module functions (`Effect.map(eff, f)`) and as methods (`eff:map(f)`).
 
 local Cause = require("leffect.cause")
+local Clock = require("leffect.clock")
 local Context = require("leffect.context")
 local Fiber = require("leffect.fiber")
 local Scope = require("leffect.scope")
@@ -225,16 +226,40 @@ Effect.never = core.async(function() end)
 Effect.yieldNow = core.yieldNow
 
 --- An effect that succeeds with nil after `ms` milliseconds of the fiber's
---- scheduler.
+--- Clock (specifications/51-clock.md §52.1). The default Clock uses the
+--- fiber's scheduler. 0 or less, or NaN, only yields; `math.huge` never ends;
+--- a non-number dies.
 ---@param ms number
 ---@return leffect.Effect
 function Effect.sleep(ms)
-  return core.withFiber(function(fiber)
-    local scheduler = fiber.scheduler
-    return core.async(function(resume)
-      return scheduler:after(ms, function()
-        resume(core.exitVoid)
-      end)
+  return Clock.clockWith(function(clock)
+    return clock:sleep(ms)
+  end)
+end
+
+--- Calls `f` with the fiber's Clock. `f` returns an effect.
+Effect.clockWith = Clock.clockWith
+
+--- Sleeps for `ms` milliseconds, then runs `self` (§52.2).
+---@param self leffect.Effect
+---@param ms number
+---@return leffect.Effect
+function Effect.delay(self, ms)
+  return core.flatMap(Effect.sleep(ms), function()
+    return self
+  end)
+end
+
+--- Runs `self`, and succeeds with a pair `{ ms, value }`: the elapsed time on
+--- the Clock's monotonic clock, in milliseconds, and `self`'s value (§52.3).
+--- A failure passes through unchanged.
+---@param self leffect.Effect
+---@return leffect.Effect
+function Effect.timed(self)
+  return Clock.clockWith(function(clock)
+    local start = clock:monotonicTimeNanosUnsafe()
+    return core.map(self, function(a)
+      return { (clock:monotonicTimeNanosUnsafe() - start) / 1e6, a }
     end)
   end)
 end
@@ -1386,5 +1411,7 @@ methods.race = Effect.race
 methods.raceFirst = Effect.raceFirst
 methods.timeout = Effect.timeout
 methods.timeoutOrElse = Effect.timeoutOrElse
+methods.delay = Effect.delay
+methods.timed = Effect.timed
 
 return Effect

@@ -28,6 +28,8 @@ local exitSucceed, exitFailCause = core.exitSucceed, core.exitFailCause
 ---@field after fun(self: leffect.Scheduler, ms: number, task: fun()): fun() Returns a cancel function.
 ---@field now fun(self: leffect.Scheduler): number Milliseconds.
 ---@field maxOpsBeforeYield integer? Loop steps before a fiber yields; default 2048.
+---@field currentTimeNanos (fun(self: leffect.Scheduler): number)? Wall clock since 1970, for the default Clock.
+---@field monotonicTimeNanos (fun(self: leffect.Scheduler): number)? From an arbitrary start, for the default Clock.
 
 ---Internal: the fiber state the run loop reads and writes. `leffect.fiber`
 ---owns the full fiber.

@@ -17,7 +17,8 @@ and bounded concurrency with forEach and all. Services with Context keys and
 references, layers with shared builds, runCallback, and a scheduler on luv
 (an optional dependency). Concurrency primitives: Ref, SynchronizedRef,
 Deferred, Latch, Semaphore, Queue and PubSub. Structural equality and hashing
-with Equal and Hash. Targets LuaJIT 2.1 and Lua 5.4.
+with Equal and Hash. Clock and Random services, with seeded random numbers.
+Targets LuaJIT 2.1 and Lua 5.4.
 ]],
   homepage = "https://github.com/arijit-gogoi/leffect",
   -- No license chosen yet. Add `license = "..."` here, then restore the
@@ -44,6 +45,7 @@ build = {
   modules = {
     ["leffect"] = "src/leffect/init.lua",
     ["leffect.cause"] = "src/leffect/cause.lua",
+    ["leffect.clock"] = "src/leffect/clock.lua",
     ["leffect.context"] = "src/leffect/context.lua",
     ["leffect.core"] = "src/leffect/core.lua",
     ["leffect.deferred"] = "src/leffect/deferred.lua",
@@ -56,6 +58,7 @@ build = {
     ["leffect.layer"] = "src/leffect/layer.lua",
     ["leffect.pubsub"] = "src/leffect/pubsub.lua",
     ["leffect.queue"] = "src/leffect/queue.lua",
+    ["leffect.random"] = "src/leffect/random.lua",
     ["leffect.ref"] = "src/leffect/ref.lua",
     ["leffect.runtime"] = "src/leffect/runtime.lua",
     ["leffect.scheduler.luv"] = "src/leffect/scheduler/luv.lua",

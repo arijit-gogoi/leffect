@@ -3,6 +3,7 @@
 -- real one.
 
 local leffect = require("leffect")
+local Clock = leffect.Clock
 local Effect = leffect.Effect
 local LuvScheduler = require("leffect.scheduler.luv")
 local h = require("spec.helpers")
@@ -251,6 +252,30 @@ describe("LuvScheduler", function()
   it("gives uv.now() as now", function()
     uv.time = 1234
     assert.are.equal(1234, scheduler:now())
+  end)
+
+  describe("the Clock's time (§51.3)", function()
+    it("gives the wall clock from uv.gettimeofday, and monotonic time from uv.hrtime", function()
+      function uv.gettimeofday()
+        return 1700000000, 250
+      end
+      function uv.hrtime()
+        return 987654321
+      end
+      local timed = LuvScheduler.new({ uv = uv })
+      assert.are.equal(1700000000 * 1e9 + 250e3, timed:currentTimeNanos())
+      assert.are.equal(987654321, timed:monotonicTimeNanos())
+      local fiber = timed:fork(Effect.all({ Clock.currentTimeMillis, Clock.monotonicTimeNanos }))
+      uv.run()
+      assert.are.same({ 1700000000000, 987654321, n = 2 }, h.valueOf(fiber.exit))
+    end)
+
+    it("falls back to uv.now() without uv.gettimeofday", function()
+      uv.time = 1234
+      local fiber = scheduler:fork(Clock.currentTimeMillis)
+      uv.run()
+      assert.are.equal(1234, h.valueOf(fiber.exit))
+    end)
   end)
 
   it("runs fibers, with the op budget it was given", function()

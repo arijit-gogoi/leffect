@@ -33,6 +33,16 @@ local Fiber = {}
 
 local lastId = 0
 
+-- The fiber whose loop is running, or nil (specifications/51-clock.md §51.4).
+local current = nil
+
+--- The fiber whose loop is running, or nil outside every loop. As v4's
+--- `Fiber.getCurrent`.
+---@return leffect.Fiber?
+function Fiber.getCurrent()
+  return current
+end
+
 local function noop() end
 
 --- A new fiber on `scheduler`. It runs nothing until `evaluate` is called.
@@ -202,7 +212,11 @@ function methods:evaluate(effect)
   self.suspension = nil
   self.status = "running"
   self.opCount = 0
+  -- runLoop catches with xpcall, so the saved fiber is always restored.
+  local saved = current
+  current = self
   local exit = runLoop(self, effect)
+  current = saved
   if exit == YIELD then
     self.status = "suspended"
     -- An interrupt requested during the step that suspended (by user code in

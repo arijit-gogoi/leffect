@@ -21,6 +21,7 @@
 
 return {
   Cause = require("leffect.cause"),
+  Clock = require("leffect.clock"),
   Context = require("leffect.context"),
   Deferred = require("leffect.deferred"),
   Effect = require("leffect.effect"),
@@ -31,6 +32,7 @@ return {
   Latch = require("leffect.latch"),
   Layer = require("leffect.layer"),
   PubSub = require("leffect.pubsub"),
+  Random = require("leffect.random"),
   Queue = require("leffect.queue"),
   Ref = require("leffect.ref"),
   Scope = require("leffect.scope"),

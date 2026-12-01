@@ -485,9 +485,20 @@ end
 local ErrorMT = {
   __name = "leffect.RuntimeError",
   __tostring = function(err)
+    if err.message == "" then
+      return err._tag
+    end
     return err._tag .. ": " .. err.message
   end,
 }
+
+--- The error `Random.choice` fails with on an empty list. Its message is
+--- optional, and empty by default, as in v4.
+---@param message string?
+---@return leffect.RuntimeError
+function Cause.NoSuchElementError(message)
+  return setmetatable({ _tag = "NoSuchElementError", message = message or "" }, ErrorMT)
+end
 
 --- The error `Effect.timeout` fails with.
 ---@param message string?

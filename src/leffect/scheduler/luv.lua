@@ -74,6 +74,11 @@ function LuvScheduler.new(options)
   self.onIdle = function()
     drain(self)
   end
+  if uv.gettimeofday == nil then
+    -- Without it, the default Clock falls back to `now()` (§51.3).
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    self.currentTimeNanos = false
+  end
   return self
 end
 
@@ -134,6 +139,21 @@ end
 ---@return number
 function methods:now()
   return self.uv.now()
+end
+
+--- The wall clock in nanoseconds, from `uv.gettimeofday()`, for the default
+--- Clock (specifications/51-clock.md §51.3).
+---@return number
+function methods:currentTimeNanos()
+  local sec, usec = self.uv.gettimeofday()
+  return sec * 1e9 + usec * 1e3
+end
+
+--- `uv.hrtime()`: nanoseconds from an arbitrary start. Unlike `now()`, it
+--- isn't cached per loop iteration.
+---@return number
+function methods:monotonicTimeNanos()
+  return self.uv.hrtime()
 end
 
 --- `Effect.runFork(effect, { scheduler = self })`.
