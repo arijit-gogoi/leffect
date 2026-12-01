@@ -70,10 +70,13 @@ spec changes.
   comparison aren't cached: a pair compared deep inside a cycle can still
   compare differently at the top level.
 - **Errors:** a raising `__equals` propagates, and the next call works.
-- A deep chain of 10,000 nested tables compares and hashes without
-  overflowing the stack, and in linear time. If recursion can't reach that
-  depth on both runtimes, the depth is lowered to the largest one that
-  passes, and the spec records it.
+- A deep chain of 1,000 nested tables compares and hashes without
+  overflowing the stack. The design asked for 10,000, and allowed lowering
+  it. Both walks recurse, as v4's do, and LuaJIT's Lua stack (65,500 slots)
+  ends them: equality near 2,000 levels, hashing near 3,000, less what
+  busted's own frames take. Lua 5.4 goes deeper. Each level costs two frames
+  in equality and one in hashing. v4 spends five frames per level in
+  equality, so JavaScript's stack gives it a similar limit.
 - `asEquivalence()` returns `equals`. `isEqual` and `isHash` check the
   metatable.
 
