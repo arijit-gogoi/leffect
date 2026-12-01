@@ -84,7 +84,8 @@ end
   `firstExitWins`.
 - `timeoutOrElse(eff, ms, orElse)` is `raceFirst(eff, sleep(ms):flatMap(orElse))`.
   `timeout(eff, ms)` is `timeoutOrElse` with an `orElse` that fails with
-  `Cause.TimeoutError()`. `raceFirst` matters here. Under `raceAll`, an effect
+  `Cause.TimeoutError()`. Since M7, `ms` is any duration input (§59).
+  `raceFirst` matters here. Under `raceAll`, an effect
   that fails before the deadline would be ignored, and the race would wait out
   the sleep.
 - `timeoutOption` waits for an Option type: `nil` can't tell a timeout from a

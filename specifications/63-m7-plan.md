@@ -106,13 +106,16 @@ outputs, the delays (from the virtual clock) and where it ends:
 - `during(250)`, driven by `spaced(100)`, ends at the step where `elapsed`
   passes 250;
 - `identity` emits its inputs;
-- **`fixed(100)`:**
-  - an effect that takes 30 ms runs at 0, 100, 200;
-  - one that takes 250 ms runs again at once, because it is running behind;
+- **`fixed(100)`,** repeating an effect, under `upTo({ times = 3 })`:
+  - an effect that takes 30 ms runs at 0, 130, 230 and 330. The first step
+    always waits the whole window, and the grid starts there, as in v4;
+  - one that takes 250 ms runs at 0, 350, 600 and 850: after the first
+    step it is running behind, so it runs again at once;
   - `fixed(0)` has no delay;
-- **`windowed(100)`:**
-  - an effect that takes 30 ms waits 70;
+- **`windowed(100)`,** in the same way:
+  - an effect that takes 30 ms waits 100, then 70;
   - one that ends exactly on the window waits the whole window;
+  - one that takes 250 ms waits 100, then 50;
   - `windowed(0)` has no delay;
 - **a provided Clock that goes backwards** gives v4's delays in `fixed` and
   `windowed`, which checks `math.fmod`.
@@ -128,11 +131,13 @@ outputs, the delays (from the virtual clock) and where it ends:
   - false ends the schedule with that step's output.
 - `upTo`:
   - `{ times = 2 }`;
-  - `{ duration = 150 }`, at exactly 150 (`<=`) and just past it;
+  - `{ duration = 150 }`, over `spaced(50)`: it continues at 150 (`<=`),
+    and ends at 200;
   - `{ duration = "150 millis" }` is the same.
 - `addDelay` adds, and `modifyDelay` replaces.
 - `jittered`:
-  - with a scripted Random (§55), `r = 0` gives 80% and `r` near 1 gives 120%;
+  - with a scripted Random (§55), `r = 0` gives 80%, `r = 0.5` gives 100%,
+    and `r = 1 - 2^-53` gives 120%;
   - under `withSeed`, the delays are v4's.
 - `tap` runs its effect each step, and a failure of that effect fails the
   step.
@@ -153,8 +158,8 @@ outputs, the delays (from the virtual clock) and where it ends:
 **`repeat_`** (§62.3)
 - `repeat_(eff, Schedule.recurs(2))` runs `eff` three times, and succeeds
   with 2.
-- `repeat_(eff, Schedule.spaced(100))`, limited with `upTo`, runs at 0, 100
-  and 200.
+- `repeat_(eff, Schedule.spaced(100))`, limited with `upTo({ times = 2 })`,
+  runs at 0, 100 and 200.
 - A failure of `eff` stops the loop, and fails with that error.
 - **`repeatOrElse`:**
   - `orElse` gets the error and nil when the first run fails;
@@ -185,8 +190,8 @@ outputs, the delays (from the virtual clock) and where it ends:
 **`schedule` and `scheduleFrom`** (§62.5)
 - `schedule(eff, Schedule.spaced(100):upTo({ times = 2 }))` runs `eff` at 100
   and 200, not at 0, and succeeds with the schedule's output.
-- `scheduleFrom(eff, x, Schedule.identity:upTo({ times = 1 }))` gives the
-  schedule `x` first.
+- `scheduleFrom(eff, x, ...)` gives the schedule `x` first, then each value
+  of `eff`.
 
 **The stack** (invariant 34)
 - `repeat_(eff, Schedule.recurs(10000))` succeeds. `fiber.top`, read through
@@ -235,8 +240,8 @@ dependencies: "pick one with fewest dependencies. Design M7." The first draft
 kept milliseconds. The user then asked for Duration: "Add Duration to M7 and
 revise the design. We should be consistent and use Duration in line with v4.
 So Decision 79, `Effect.sleep(ms)` and `timeout` should also use Duration
-unless you have a reason not to." These choices were made here, and wait for
-approval.
+unless you have a reason not to." These choices were made here. On
+2026-12-01 the user approved them: "Approved. Build M7."
 
 86. **M7 is Duration and Schedule.** Decisions 65 and 75 ranked the Later
     items. Schedule needed a Clock and a Random, and M6 built both. The rest

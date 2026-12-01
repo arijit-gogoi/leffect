@@ -52,18 +52,18 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Hash values (M5) | MurmurHash mixing on 32 bits; strings by UTF-16 code unit | Arithmetic mod 2^31 − 1; strings by byte; `Hash.random` counts | No bitwise operators in the common subset (decisions 69 and 70, §46.1). |
 | Equal's API (M5) | `equals(that)` returns a predicate; `byReference`, `makeCompareSet`, `makeCompareMap`, `Hash.optimize` | Not provided | nil is a value, so arity can't select the curried form. Lua has no transparent proxy. The rest wait for HashSet and HashMap (§45). |
 | `Cause.combine` (M5) | Calls user hash and equality methods unguarded | Guards them with `pcall`, and falls back to `==` | The runtime never throws (decision 72, §47.1). |
-| Durations (M6; M7 design) | `Duration.Input`: milliseconds, strings such as `"5 seconds"`, pairs, objects, `bigint` nanoseconds, or Duration values | M6: milliseconds as numbers. M7: every input but `bigint`, decoded as in v4 | Lua has no `bigint`. A number still means milliseconds (decisions 87 and 90, §58.2). |
+| Durations (M6; M7) | `Duration.Input`: milliseconds, strings such as `"5 seconds"`, pairs, objects, `bigint` nanoseconds, or Duration values | M6: milliseconds as numbers. M7: every input but `bigint`, decoded as in v4 | Lua has no `bigint`. A number still means milliseconds (decisions 87 and 90, §58.2). |
 | The default Clock (M6) | `Date.now()`, `process.hrtime` and `setTimeout` | The fiber's scheduler: `now`, `after`, and two optional methods | Pure Lua has no millisecond wall clock and no timers. The test scheduler's virtual clock then drives the clock (decisions 76 and 78, §51.2). |
-| Nanoseconds (M6; M7 design) | `bigint` | Floats. Wall-clock nanoseconds hold to about 256 ns. A Duration's nanoseconds are exact up to 2^53, about 104 days | Lua has no bigint (decisions 79 and 87, §51.1, §58.1). |
+| Nanoseconds (M6; M7) | `bigint` | Floats. Wall-clock nanoseconds hold to about 256 ns. A Duration's nanoseconds are exact up to 2^53, about 104 days | Lua has no bigint (decisions 79 and 87, §51.1, §58.1). |
 | `TestClock` (M6) | `TestClock` in `effect/testing` | Not provided | The test scheduler's virtual clock plays its role (decision 84, §51.2). |
-| `Effect.timed` (M6; M7 design) | Succeeds with a tuple `[Duration, A]` | M6: a pair `{ ms, value }`. M7: a pair `{ Duration, value }` | An effect succeeds with one value (decisions 81 and 90, §59). |
-| Duration inputs (M7 design) | A table of the wrong kind, such as an effect, decodes as an empty object: `zero` | It raises | §14's argument checks (decision 88, §58.2). |
-| Duration's API (M7 design) | `fromInput`, `toNanos`, `divide`, `fromIso` and `formatIso` return an `Option`; `ReducerSum`, `CombinerMax`, `CombinerMin`, `toJSON` | Not provided | No Option, Reducer or Combiner yet, and no JSON (decisions 89 and 96, §58.3). |
-| Keyword names (M7 design) | `Effect.repeat`, `Schedule.while`, and the options `while` and `until` | `Effect.repeat_`, `Schedule.while_`, `while_` and `until_` | `repeat`, `while` and `until` are Lua keywords (decision 94, §62.1). |
-| Schedule steps (M7 design) | A step succeeds with a tuple `[Output, Duration]` | A step succeeds with a pair `{ output, duration }` | An effect succeeds with one value (§60.2). |
-| `repeatOrElse`'s metadata (M7 design) | An `Option` | The metadata, or nil before the first step | No Option type (§15, §62.3). |
-| Schedule's API (M7 design) | `concatResult`, `cron`, `setInputType`, and a builder function for `repeat` and `retry` | Not provided | No Result, Cron or DateTime yet; the rest exist for TypeScript (decision 96). |
-| `Schedule.identity` (M7 design) | A function that returns the schedule | The schedule itself | The function exists for TypeScript's types (§61.1). |
+| `Effect.timed` (M6; M7) | Succeeds with a tuple `[Duration, A]` | M6: a pair `{ ms, value }`. M7: a pair `{ Duration, value }` | An effect succeeds with one value (decisions 81 and 90, §59). |
+| Duration inputs (M7) | A table of the wrong kind, such as an effect, decodes as an empty object: `zero` | It raises | §14's argument checks (decision 88, §58.2). |
+| Duration's API (M7) | `fromInput`, `toNanos`, `divide`, `fromIso` and `formatIso` return an `Option`; `ReducerSum`, `CombinerMax`, `CombinerMin`, `toJSON` | Not provided | No Option, Reducer or Combiner yet, and no JSON (decisions 89 and 96, §58.3). |
+| Keyword names (M7) | `Effect.repeat`, `Schedule.while`, and the options `while` and `until` | `Effect.repeat_`, `Schedule.while_`, `while_` and `until_` | `repeat`, `while` and `until` are Lua keywords (decision 94, §62.1). |
+| Schedule steps (M7) | A step succeeds with a tuple `[Output, Duration]` | A step succeeds with a pair `{ output, duration }` | An effect succeeds with one value (§60.2). |
+| `repeatOrElse`'s metadata (M7) | An `Option` | The metadata, or nil before the first step | No Option type (§15, §62.3). |
+| Schedule's API (M7) | `concatResult`, `cron`, `setInputType`, and a builder function for `repeat` and `retry` | Not provided | No Result, Cron or DateTime yet; the rest exist for TypeScript (decision 96). |
+| `Schedule.identity` (M7) | A function that returns the schedule | The schedule itself | The function exists for TypeScript's types (§61.1). |
 
 Everything else follows 4.1.5:
 - frames and `onPop`/`contAll`;

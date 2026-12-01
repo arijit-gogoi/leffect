@@ -85,4 +85,5 @@ end
 ```
 
 `scheduler:after` already returns a cancel function, which becomes the
-canceler. M6 moved this behind the `Clock` service (§52.1).
+canceler. M6 moved this behind the `Clock` service (§52.1), and M7 made its
+argument a duration (§59).

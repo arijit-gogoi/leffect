@@ -16,7 +16,8 @@ with decisions 66 and 68 changed to follow v4. M5 was built the same day,
 the items below the cut line included. The M6 design (Part VI, §51–§57)
 was drafted and approved on 2026-12-01, and M6 was built the same day,
 the items below the cut line included. The M7 design (Part VII, §58–§65)
-was drafted on 2026-12-01, and waits for approval.
+was drafted and approved on 2026-12-01, and M7 was built the same day,
+the items below the cut line included.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are

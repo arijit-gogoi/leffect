@@ -25,6 +25,7 @@ As in v4's `make`:
 - **From milliseconds** (a number): NaN, 0 and -0 give `zero`, which is
   `Millis` 0. ±infinity gives the infinities. A whole number gives `Millis`.
   A fraction gives `Nanos`, rounding `ms * 1e6` with ties away from zero.
+  That can be `Nanos` 0: v4 gives it for `millis(1e-7)`, and so does Leffect.
 - **From nanoseconds:** 0 gives `zero`, and anything else gives `Nanos`.
 
 **Nanoseconds are floats** (decision 87). v4 holds them as `bigint`, and Lua
@@ -108,9 +109,24 @@ v4's functions, with Lua's types:
 numbers where v4 uses `bigint`. A fractional nanosecond count rounds, with
 ties away from zero, as v4 does for a pair.
 
+**Every argument that is a duration takes any input.** v4's conversions take
+`Duration.Input`, but its other functions take a `Duration`. Leffect decodes
+every such argument with `fromInputUnsafe`, so `sum(d, "500 millis")` works.
+A Duration decodes to itself, so this only adds to v4's API.
+
 Each follows v4's function term for term, its edge cases included. For
-example, `divideUnsafe` by 0 gives an infinity whose sign follows IEEE 754,
-and `sum(infinity, negativeInfinity)` is `zero`.
+example, `sum(infinity, negativeInfinity)` is `zero`, and `divideUnsafe`
+follows v4's two forms:
+- **`Millis`** divides as a float: by 0 it gives an infinity whose sign
+  follows IEEE 754, and `0 / 0` gives `zero`.
+- **`Nanos`** divides as v4's `bigint` does. By a whole number it truncates
+  toward zero, so `nanos(7)` by 2 is `nanos(3)`. By a fraction it gives
+  `zero`, because v4's `BigInt(2.5)` throws and the function catches it. By
+  0 it gives an infinity whose sign follows IEEE 754.
+
+By a non-finite number, both give `zero`. On a tie, `min` and `max` give
+their first argument, and `clamp` gives the bound, as v4's `Order` helpers
+do.
 
 **Left out** (decisions 89 and 96):
 - `fromInput`, `toNanos` and `divide` return an `Option`. M4 left out such

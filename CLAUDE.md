@@ -43,9 +43,10 @@ services/layers. Effect TS's behavior is the reference: when in doubt, match it.
 
 ```
 src/leffect/
-  init.lua          -- public entry: Cause, Clock, Context, Deferred, Effect, Equal,
-                    -- Exit, Fiber, Hash, Latch, Layer, PubSub, Queue, Random,
-                    -- Ref, Scope, Semaphore, SynchronizedRef, run
+  init.lua          -- public entry: Cause, Clock, Context, Deferred, Duration,
+                    -- Effect, Equal, Exit, Fiber, Hash, Latch, Layer, PubSub,
+                    -- Queue, Random, Ref, Schedule, Scope, Semaphore,
+                    -- SynchronizedRef, run
   core.lua          -- effect representation: shared metatable, op names, primitives
   effect.lua        -- public API: constructors, combinators, runners
   exit.lua
@@ -61,6 +62,8 @@ src/leffect/
   queue.lua, pubsub.lua
   equal.lua, hash.lua -- structural equality and hashing
   clock.lua, random.lua -- the Clock and Random services
+  duration.lua      -- Duration: spans of time, decoded from any duration input
+  schedule.lua      -- Schedule, and repeat_, retry and schedule for Effect
   scheduler/test.lua
   scheduler/luv.lua -- luv adapter; luv is optional
 spec/               -- busted specs
@@ -136,7 +139,7 @@ specifications/     -- the runtime design, one file per topic
     on 2026-12-01.
   - Part VII (files `58`–`63`) covers M7: Duration, durations in the
     runtime, Schedule, `repeat_`, `retry` and `schedule`, and the M7 spec
-    list. It waits for approval.
+    list. The user approved it on 2026-12-01.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of
