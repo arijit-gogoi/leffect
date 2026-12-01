@@ -124,7 +124,7 @@ Step 5 adds seeding.
 
 On 2026-12-01 the user asked again for the Later item with the fewest
 dependencies: "pick one with fewest dependencies. Design M6." These choices
-were made here, and wait for approval.
+were made here. On 2026-12-01 the user approved them: "Approved."
 
 75. **Clock and Random come next, as M6.** Decision 65 ranked the Later items
     by what they need:
