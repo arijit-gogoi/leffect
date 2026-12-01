@@ -96,3 +96,12 @@ Each of these becomes at least one spec.
     `repeat_` or `retry` effect again starts at attempt 1 (§60.2).
 36. **`retry` retries only recoverable errors** (M7). Defects and
     interrupts end it at once, as they end `catchAll` (§62.4).
+37. **An Option or a Result is never an effect** (M8 design).
+    `Effect.isEffect` and `Exit.isExit` reject both, though Result's tags are
+    Exit's, and running one dies (§66.1).
+38. **Equal Options and Results hash alike** (M8 design), and an Option
+    never equals a Result or an Exit (§66.5).
+39. **An Option form agrees with its unsafe form** (M8 design). When
+    `Duration.divide`, `toNanos` or `fromInput` gives `some(x)`, the unsafe
+    form gives `x`; `Queue.poll` takes what `takeUnsafe` would (§69.3,
+    §70.1).

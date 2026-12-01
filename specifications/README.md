@@ -17,7 +17,8 @@ the items below the cut line included. The M6 design (Part VI, §51–§57)
 was drafted and approved on 2026-12-01, and M6 was built the same day,
 the items below the cut line included. The M7 design (Part VII, §58–§65)
 was drafted and approved on 2026-12-01, and M7 was built the same day,
-the items below the cut line included.
+the items below the cut line included. The M8 design (Part VIII, §66–§73)
+was drafted on 2026-12-02, and waits for approval.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are
@@ -158,3 +159,23 @@ deviations, and §65 the decisions taken on the user's behalf.
 | [60-schedule.md](60-schedule.md) | §60 Schedule: the model, §61 Constructors and combinators |
 | [62-repetition.md](62-repetition.md) | §62 `repeat_`, `retry` and `schedule` |
 | [63-m7-plan.md](63-m7-plan.md) | §63 Specs for M7, §64 Implementation order, §65 Decisions |
+
+### Part VIII: M8
+
+Part VIII designs M8: Option and Result, and the functions every earlier
+Part left out for want of them. It follows 4.1.5's `Option.ts`, `Result.ts`,
+`internal/option.ts` and `internal/result.ts`, and for the added functions
+their modules: `Effect.ts`, `Context.ts`, `Exit.ts`, `Cause.ts`, the M4
+primitives, `Duration.ts` and `Schedule.ts`. In 4.1.5, Option and Result are
+data, not effects. One shipped behavior changes: `repeatOrElse` passes an
+Option. Below the cut line are Do notation and `gen`, `Result.try`, ISO 8601
+durations, `concatResult` and SynchronizedRef's `*SomeEffect` forms. Logging
+is M9 (decision 111). §14 lists the deviations, and §73 the decisions taken
+on the user's behalf.
+
+| File | Sections |
+|---|---|
+| [66-option.md](66-option.md) | §66 Option and Result: the shared model, §67 Option |
+| [68-result.md](68-result.md) | §68 Result |
+| [69-runtime-options.md](69-runtime-options.md) | §69 The functions that waited, §70 Duration and Schedule |
+| [71-m8-plan.md](71-m8-plan.md) | §71 Specs for M8, §72 Implementation order, §73 Decisions |

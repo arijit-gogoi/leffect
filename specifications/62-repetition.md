@@ -62,7 +62,8 @@ is v4's:
 A recoverable error from `self` or from the schedule stops the loop. The
 result is then `orElse(err, meta)`. `meta` is the last step's metadata, or
 nil when the first run failed. v4 passes an Option here, and Leffect has
-none (§15). `repeat_` is `repeatOrElse` with `orElse = Effect.fail`.
+none (§15). The M8 design makes it an Option, as in v4 (§70.2).
+`repeat_` is `repeatOrElse` with `orElse = Effect.fail`.
 
 Defects and interrupts aren't recoverable, so they end the loop and pass
 through, as the typed catches do (§21).

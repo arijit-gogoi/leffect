@@ -114,7 +114,14 @@ specifications/     -- the runtime design, one file per topic
   `delay`, `timeout` and `timed`; the Schedule model, constructors and
   combinators; `Effect.repeat_`, `retry`, `schedule` and their `OrElse` forms;
   below the cut line, `concat`, `max` and `min`.
-- **Later:** logging/tracing, then Stream, Schema, STM, platform modules.
+- **M8, Option and Result:** both modules, as data; the functions earlier
+  milestones left out for want of them (`Effect.option`, `result`,
+  `timeoutOption`, `serviceOption`, `all`'s `mode`, `Queue.poll`, Ref's
+  `*Some`, Duration's `divide`, and the rest); `repeatOrElse` passes an
+  Option; below the cut line, Do notation and `gen`, `Result.try`, ISO 8601
+  durations, `concatResult`.
+- **M9, logging:** log levels, loggers, annotations and spans.
+- **Later:** tracing, then Stream, Schema, STM, platform modules.
 
 ## Reference
 
@@ -140,6 +147,9 @@ specifications/     -- the runtime design, one file per topic
   - Part VII (files `58`–`63`) covers M7: Duration, durations in the
     runtime, Schedule, `repeat_`, `retry` and `schedule`, and the M7 spec
     list. The user approved it on 2026-12-01.
+  - Part VIII (files `66`–`71`) covers M8: Option, Result, and the
+    functions that waited for them, and the M8 spec list. It waits for
+    approval.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of
