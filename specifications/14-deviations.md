@@ -70,7 +70,7 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | `Cause.findError`, `findDefect`, `findRecoverableError` (M8 design) | Return a Result | Return two values, `found, value` | Same facts, no allocation on the catch path; `findErrorOption` is added (decision 106, §69.2). |
 | Option and Result factories (M8 design) | `makeEquivalence`, `makeOrder`, `makeReducer`, `makeReducerFailFast`, `makeCombinerFailFast`, `toRefinement` | Not provided | No Order, Reducer or Combiner modules; `toRefinement` exists for TypeScript (decision 108). |
 | `all` on a record (M8 design) | `Option.all` and `Result.all` read a record in insertion order | Sorted key order | As `Effect.all` (§22.3, §67). |
-| ISO nanoseconds (M8 design) | `fromIso` parses into a `bigint` | Floats, exact to 2^53 ns | Lua has no bigint (§70.1). |
+| ISO nanoseconds (M8 design) | `fromIso` and `formatIso` work in `bigint` nanoseconds | Floats, exact to 2^53 ns, about 104 days. `formatIso` splits a `Millis` value in whole milliseconds, so it stays exact there | Lua has no bigint (§70.1, §71). |
 | `Schedule.identity` (M7) | A function that returns the schedule | The schedule itself | The function exists for TypeScript's types (§61.1). |
 
 Everything else follows 4.1.5:

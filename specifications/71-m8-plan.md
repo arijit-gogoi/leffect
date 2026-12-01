@@ -80,7 +80,9 @@ this design disagree, v4 wins, and the design is corrected first.
 **The primitives** (§69.3), in their existing spec files
 - `Queue.poll`: `some` then `none()`; `none()` on a finished queue and on a
   failed one; it never waits.
-- `Deferred.poll`: `none()`, then `some(exit)` where the Exit is an effect.
+- `Deferred.poll`: `none()`, then `some(exit)` after `succeed`; after
+  `completeWith(d, Effect.sync(f))`, `some` of that same effect, and running
+  it twice calls `f` twice.
 - Ref: `updateSome` with `none()` keeps the value; `modifySome` returns `b`
   either way; `getAndUpdateSome` returns the old value;
   `updateSomeAndGet` with `none()` returns the unchanged value.
@@ -99,6 +101,12 @@ this design disagree, v4 wins, and the design is corrected first.
   `nanos(7)` by 2 and by 2.5; infinity by -2 and by 0; zero by 0; 1000 by -3.
 - Below the cut line, `fromIso` on Node's corpus of 32 strings and
   `formatIso` on its 14 Durations, `millis(9007199254740991)` included.
+  Two rows differ from v4, because nanoseconds are floats (§14, §70.1):
+  - `fromIso("PT9007199254740993S")` gives `Nanos` 9.007199254740993e27 as
+    the nearest float, where v4's `bigint` is exact;
+  - `formatIso(sum(days(1e6), nanos(1)))` gives `P1000000D`: the sum,
+    8.64e19 ns, already lost the nanosecond. v4 gives
+    `P1000000DT0.000000001S`.
 
 **Schedule** (§70.2), in `spec/schedule_spec.lua` and `spec/repeat_spec.lua`
 - `repeatOrElse`: `none()` when the first run fails; `some` metadata with

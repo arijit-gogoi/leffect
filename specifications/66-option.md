@@ -24,7 +24,9 @@ v4 doesn't. Under Node, `Effect.runSyncExit(Option.some(1))` and
 They carry no `_op` field. Their tags are v4's, so Result's `Success` and
 `Failure` are the same strings as Exit's. The metatable tells them apart:
 `Exit.isExit` and `core.isEffect` check the metatable, not the tag, and must
-reject a Result (invariant 37).
+reject a Result (invariant 37). One site in `src/` reads an Exit's tag
+directly: `matchPull` in `schedule.lua`, on the result of `core.exit`, which
+is always an Exit. No other code tells an Exit by its tag.
 
 ### 66.2 Values
 

@@ -53,7 +53,7 @@ path, and is the Lua idiom `Ref.modify` already uses (§14).
 | Function | Result |
 |---|---|
 | `Queue.poll(q)` | `some(a)` when a message is waiting, else `none()`, without waiting. A finished or failed queue with nothing left gives `none()`, as under Node; it doesn't fail. |
-| `Deferred.poll(d)` | `none()` before completion, then `some(exit)`: the Exit the Deferred holds, which is itself an effect (§2). |
+| `Deferred.poll(d)` | `none()` before completion, then `some(effect)`: the effect the Deferred holds (§35). After `succeed` or `done` that is an Exit. After `completeWith(d, eff)` it is `eff` itself, not yet run: under Node, running it twice runs `eff` twice. |
 | `Ref.getAndUpdateSome(ref, f)`, `updateSome`, `updateSomeAndGet` | `f(a)` returns an Option. `some(b)` sets `b`; `none()` keeps `a`. |
 | `Ref.modifySome(ref, f)` | `f(a)` returns two values, `b, opt` (§14's `Ref.modify` row). The effect succeeds with `b`, and `some(c)` sets `c`. |
 | `SynchronizedRef`'s same four | As Ref's. |
