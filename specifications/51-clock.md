@@ -29,7 +29,7 @@ A Clock is a table with these fields. Methods use `:`, as Lua's do.
 ---@field currentTimeNanos leffect.Effect
 ---@field monotonicTimeNanosUnsafe fun(self): number -- from an arbitrary start
 ---@field monotonicTimeNanos leffect.Effect
----@field sleep fun(self, ms: number): leffect.Effect
+---@field sleep fun(self, ms: number): leffect.Effect -- a Duration from M7 (§59)
 ```
 
 `Clock.Clock` is a Reference, as v4's `Clock` is:
@@ -129,6 +129,10 @@ whole seconds:
 `Effect.clockWith` is the same function, as in v4.
 
 ## 52. `sleep`, `delay` and `timed`
+
+M7 moves these onto Duration (§59, decision 90). They take any duration
+input, a Clock's `sleep` takes a Duration, and `timed` succeeds with
+`{ Duration, value }`. The text below is M6's design, in milliseconds.
 
 ### 52.1 `sleep`
 

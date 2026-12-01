@@ -2,17 +2,17 @@
 
 Part VII (M7) of the [Leffect specifications](README.md).
 
-## 60. `repeat_`, `retry` and `schedule`
+## 62. `repeat_`, `retry` and `schedule`
 
 These Effect functions run a schedule. They follow 4.1.5's
 `internal/schedule.ts`.
 
-### 60.1 Names
+### 62.1 Names
 
 `repeat`, `while` and `until` are Lua keywords. `Effect.repeat(...)` and
 `eff:repeat(...)` are syntax errors on both runtimes, and so is the option
 key in `{ while = f }`. Leffect adds a trailing underscore to each
-(decision 89):
+(decision 94):
 
 | v4 | Leffect |
 |---|---|
@@ -29,22 +29,25 @@ no single word replaces `repeat` without changing its meaning, since
 `recurs` is already a schedule. The underscore is one rule for all three, and
 v4's own source names its function `while_`.
 
-### 60.2 Where the code lives
+### 62.2 Where the code lives
 
 `leffect.schedule` requires `leffect.effect`, for `sleep`, `catchAll`,
 `forEach` and `provideService`. So `leffect.effect` can't require
 `leffect.schedule` when it loads. It requires it on first use, as it does
-`leffect.layer` (§27). `Effect.repeat_` and the others are defined in
-`leffect.effect`, so the `eff:` methods exist as soon as it loads, and each
-delegates to `leffect.schedule`.
+`leffect.layer` (§27, decision 95). `Effect.repeat_` and the others are
+defined in `leffect.effect`, so the `eff:` methods exist as soon as it loads,
+and each delegates to `leffect.schedule`.
 
-### 60.3 `repeat_`
+`leffect.duration` imports nothing from the runtime, so `leffect.effect` and
+`leffect.clock` require it directly.
+
+### 62.3 `repeat_`
 
 `Effect.repeat_(self, scheduleOrOptions)` runs `self`, then feeds each
 success value to the schedule as its input, until the schedule is done.
 
 - **With a schedule:** it succeeds with the schedule's last output.
-- **With options** (§60.6): it succeeds with `self`'s last value.
+- **With options** (§62.6): it succeeds with `self`'s last value.
 
 `repeatOrElse(self, schedule, orElse)` is the general form. Its structure
 is v4's:
@@ -64,7 +67,7 @@ none (§15). `repeat_` is `repeatOrElse` with `orElse = Effect.fail`.
 Defects and interrupts aren't recoverable, so they end the loop and pass
 through, as the typed catches do (§21).
 
-### 60.4 `retry`
+### 62.4 `retry`
 
 `Effect.retry(self, scheduleOrOptions)` runs `self`. On a recoverable error,
 it feeds the error to the schedule as its input, and runs `self` again until
@@ -86,9 +89,9 @@ schedule's last output. Its structure is v4's:
 end`.
 
 As with `catchAll`, only recoverable errors are retried. Defects and
-interrupts end the retry at once (invariant 35).
+interrupts end the retry at once (invariant 36).
 
-### 60.5 `schedule` and `scheduleFrom`
+### 62.5 `schedule` and `scheduleFrom`
 
 `Effect.scheduleFrom(self, initial, schedule)` steps the schedule first, with
 `initial` as its input. Each time the step continues, it has already slept,
@@ -100,7 +103,7 @@ the schedule's last output.
 
 Both provide `CurrentMetadata` with each step's metadata, as `repeat_` does.
 
-### 60.6 Options
+### 62.6 Options
 
 `repeat_` and `retry` accept an options table instead of a schedule. It
 builds a schedule as v4's `buildFromOptions` does:
@@ -119,10 +122,10 @@ must be a table, or the call raises.
 
 v4 also accepts a function, called with the identity, that returns a
 schedule. It exists for TypeScript's type inference, and Leffect leaves it
-out (decision 92).
+out (decision 96).
 
-### 60.7 The stack
+### 62.7 The stack
 
 The run loop never recurses (§3), and each turn of `repeat_`'s or `retry`'s
 loop returns its next effect from a handler that has already been popped. So
-a thousand attempts use the same stack depth as one (invariant 33).
+a thousand attempts use the same stack depth as one (invariant 34).

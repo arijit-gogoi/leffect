@@ -155,10 +155,18 @@ were made here. On 2026-12-01 the user approved them: "Approved."
     its time stays virtual.
 79. **Times are numbers** (§51.1). Durations stay milliseconds, as since M1,
     and nanoseconds are floats. Leffect builds no Duration module (§15).
+
+    Revised by decision 90 (M7 design): durations are v4's Duration. The
+    Clock's times stay numbers.
 80. **`sleep` follows v4's edge cases** (§52.1). `ms <= 0` and NaN yield,
     `math.huge` never ends, and a non-number dies.
+
+    Revised by decision 90 (M7 design): `sleep` decodes a duration input,
+    and the edge cases follow from `toMillis` (§59).
 81. **`timed` succeeds with a pair `{ ms, value }`** (§52.3), as
     `modifyEffect` does (§34.1).
+
+    Revised by decision 90 (M7 design): the pair is `{ Duration, value }`.
 82. **`withSeed` ports v4's ISAAC exactly, with arithmetic** (§54.1). A seed
     gives the same numbers as in v4, checked against v4's own code. This
     follows the rule to track v4.

@@ -52,16 +52,18 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Hash values (M5) | MurmurHash mixing on 32 bits; strings by UTF-16 code unit | Arithmetic mod 2^31 − 1; strings by byte; `Hash.random` counts | No bitwise operators in the common subset (decisions 69 and 70, §46.1). |
 | Equal's API (M5) | `equals(that)` returns a predicate; `byReference`, `makeCompareSet`, `makeCompareMap`, `Hash.optimize` | Not provided | nil is a value, so arity can't select the curried form. Lua has no transparent proxy. The rest wait for HashSet and HashMap (§45). |
 | `Cause.combine` (M5) | Calls user hash and equality methods unguarded | Guards them with `pcall`, and falls back to `==` | The runtime never throws (decision 72, §47.1). |
-| Durations (M6) | `Duration.Input`: milliseconds, strings such as `"5 seconds"`, or Duration values | Milliseconds as numbers, as since M1 | No Duration module yet (decision 79, §15). |
+| Durations (M6; M7 design) | `Duration.Input`: milliseconds, strings such as `"5 seconds"`, pairs, objects, `bigint` nanoseconds, or Duration values | M6: milliseconds as numbers. M7: every input but `bigint`, decoded as in v4 | Lua has no `bigint`. A number still means milliseconds (decisions 87 and 90, §58.2). |
 | The default Clock (M6) | `Date.now()`, `process.hrtime` and `setTimeout` | The fiber's scheduler: `now`, `after`, and two optional methods | Pure Lua has no millisecond wall clock and no timers. The test scheduler's virtual clock then drives the clock (decisions 76 and 78, §51.2). |
-| Nanoseconds (M6) | `bigint` | Floats. Wall-clock nanoseconds hold to about 256 ns | Lua has no bigint (decision 79, §51.1). |
+| Nanoseconds (M6; M7 design) | `bigint` | Floats. Wall-clock nanoseconds hold to about 256 ns. A Duration's nanoseconds are exact up to 2^53, about 104 days | Lua has no bigint (decisions 79 and 87, §51.1, §58.1). |
 | `TestClock` (M6) | `TestClock` in `effect/testing` | Not provided | The test scheduler's virtual clock plays its role (decision 84, §51.2). |
-| `Effect.timed` (M6) | Succeeds with a tuple `[Duration, A]` | Succeeds with a pair `{ ms, value }` | An effect succeeds with one value (decision 81, §52.3). |
-| Keyword names (M7 design) | `Effect.repeat`, `Schedule.while`, and the options `while` and `until` | `Effect.repeat_`, `Schedule.while_`, `while_` and `until_` | `repeat`, `while` and `until` are Lua keywords (decision 89, §60.1). |
-| Schedule delays (M7 design) | `Duration`, and a step succeeds with a tuple `[Output, Duration]` | Milliseconds, and a step succeeds with a pair `{ output, ms }` | No Duration module, and an effect succeeds with one value (decision 87, §58). |
-| `repeatOrElse`'s metadata (M7 design) | An `Option` | The metadata, or nil before the first step | No Option type (§15, §60.3). |
-| Schedule's API (M7 design) | `concatResult`, `cron`, `setInputType`, and a builder function for `repeat` and `retry` | Not provided | No Result, Cron or DateTime yet; the rest exist for TypeScript (decision 92). |
-| `Schedule.identity` (M7 design) | A function that returns the schedule | The schedule itself | The function exists for TypeScript's types (§59.1). |
+| `Effect.timed` (M6; M7 design) | Succeeds with a tuple `[Duration, A]` | M6: a pair `{ ms, value }`. M7: a pair `{ Duration, value }` | An effect succeeds with one value (decisions 81 and 90, §59). |
+| Duration inputs (M7 design) | A table of the wrong kind, such as an effect, decodes as an empty object: `zero` | It raises | §14's argument checks (decision 88, §58.2). |
+| Duration's API (M7 design) | `fromInput`, `toNanos`, `divide`, `fromIso` and `formatIso` return an `Option`; `ReducerSum`, `CombinerMax`, `CombinerMin`, `toJSON` | Not provided | No Option, Reducer or Combiner yet, and no JSON (decisions 89 and 96, §58.3). |
+| Keyword names (M7 design) | `Effect.repeat`, `Schedule.while`, and the options `while` and `until` | `Effect.repeat_`, `Schedule.while_`, `while_` and `until_` | `repeat`, `while` and `until` are Lua keywords (decision 94, §62.1). |
+| Schedule steps (M7 design) | A step succeeds with a tuple `[Output, Duration]` | A step succeeds with a pair `{ output, duration }` | An effect succeeds with one value (§60.2). |
+| `repeatOrElse`'s metadata (M7 design) | An `Option` | The metadata, or nil before the first step | No Option type (§15, §62.3). |
+| Schedule's API (M7 design) | `concatResult`, `cron`, `setInputType`, and a builder function for `repeat` and `retry` | Not provided | No Result, Cron or DateTime yet; the rest exist for TypeScript (decision 96). |
+| `Schedule.identity` (M7 design) | A function that returns the schedule | The schedule itself | The function exists for TypeScript's types (§61.1). |
 
 Everything else follows 4.1.5:
 - frames and `onPop`/`contAll`;
@@ -108,7 +110,9 @@ Everything else follows 4.1.5:
   - `timeoutOption`, `Effect.serviceOption`, `serviceOptional` and
     `Context.getOption`;
   - from M4: `Queue.poll`, `Deferred.poll`, Ref's `*Some` functions,
-    `Semaphore.withPermitsIfAvailable` and `PubSub.remainingUnsafe`.
+    `Semaphore.withPermitsIfAvailable` and `PubSub.remainingUnsafe`;
+  - from M7: `Duration.fromInput`, `toNanos`, `divide`, `fromIso` and
+    `formatIso`.
 - **Context overlays (M3):** v4 adds a service by linking an overlay instead
   of copying the map, and flattens the chain after enough reads. Leffect
   copies (§26.1). Switch only if a benchmark asks for it.
@@ -142,10 +146,7 @@ Everything else follows 4.1.5:
   for equivalence functions) and `Data` (structural classes and tagged
   errors) build on Equal. M5 leaves both out, and so `makeCompareSet` and
   `makeCompareMap` (§45).
-- **A Duration module (M6):** v4's `Duration` gives units, parsing of
-  strings such as `"5 seconds"`, and arithmetic. Leffect keeps milliseconds
-  as numbers. M7 designed Schedule on milliseconds too (decision 87), so
-  nothing built so far needs Duration.
+- **A Duration module (M6):** closed by M7, which builds Duration (§58).
 - **Wall time from the monotonic clock (M6):** v4 derives wall nanoseconds
   from the monotonic clock plus an origin, and re-anchors when they drift
   apart by more than a second. Leffect reads the two separately (§51.3).

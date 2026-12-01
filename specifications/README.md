@@ -15,7 +15,7 @@ built the same day, the items below the cut line included. The M5 design
 with decisions 66 and 68 changed to follow v4. M5 was built the same day,
 the items below the cut line included. The M6 design (Part VI, §51–§57)
 was drafted and approved on 2026-12-01, and M6 was built the same day,
-the items below the cut line included. The M7 design (Part VII, §58–§63)
+the items below the cut line included. The M7 design (Part VII, §58–§65)
 was drafted on 2026-12-01, and waits for approval.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
@@ -141,16 +141,19 @@ taken on the user's behalf.
 
 ### Part VII: M7
 
-Part VII designs M7: Schedule, and the Effect functions that run one. It
-follows 4.1.5's `Schedule.ts`, `internal/schedule.ts` and the Done helpers of
-`Pull.ts`. It needs the Clock and Random of Part VI, `Cause.Done` from
-Part IV and a Reference from Part III. Delays are milliseconds. `repeat`,
+Part VII designs M7: Duration, then Schedule and the Effect functions that
+run one. It follows 4.1.5's `Duration.ts`, `Schedule.ts`,
+`internal/schedule.ts` and the Done helpers of `Pull.ts`. Duration is pure.
+Schedule needs the Clock and Random of Part VI, `Cause.Done` from Part IV and
+a Reference from Part III. The runtime's `sleep`, `delay`, `timeout` and
+`timed` move onto Duration, revising M6's decisions 79 to 81. `repeat`,
 `while` and `until` are Lua keywords, so they become `repeat_`, `while_` and
 `until_`. Below the cut line are `concat`, `max` and `min`. §14 lists the
-deviations, and §63 the decisions taken on the user's behalf.
+deviations, and §65 the decisions taken on the user's behalf.
 
 | File | Sections |
 |---|---|
-| [58-schedule.md](58-schedule.md) | §58 Schedule: the model, §59 Constructors and combinators |
-| [60-repetition.md](60-repetition.md) | §60 `repeat_`, `retry` and `schedule` |
-| [61-m7-plan.md](61-m7-plan.md) | §61 Specs for M7, §62 Implementation order, §63 Decisions |
+| [58-duration.md](58-duration.md) | §58 Duration, §59 Durations in the runtime |
+| [60-schedule.md](60-schedule.md) | §60 Schedule: the model, §61 Constructors and combinators |
+| [62-repetition.md](62-repetition.md) | §62 `repeat_`, `retry` and `schedule` |
+| [63-m7-plan.md](63-m7-plan.md) | §63 Specs for M7, §64 Implementation order, §65 Decisions |

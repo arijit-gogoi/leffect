@@ -107,9 +107,10 @@ specifications/     -- the runtime design, one file per topic
 - **M6, Clock and Random:** the Clock service on the fiber's scheduler, `sleep`
   through it, `delay`, `timed`, `Fiber.getCurrent`, the Random service; below
   the cut line, `Random.withSeed`.
-- **M7, Schedule:** the Schedule model, constructors and combinators,
-  `Effect.repeat_`, `retry`, `schedule` and their `OrElse` forms; below the cut
-  line, `concat`, `max` and `min`.
+- **M7, Duration and Schedule:** Duration, and durations in `sleep`,
+  `delay`, `timeout` and `timed`; the Schedule model, constructors and
+  combinators; `Effect.repeat_`, `retry`, `schedule` and their `OrElse` forms;
+  below the cut line, `concat`, `max` and `min`.
 - **Later:** logging/tracing, then Stream, Schema, STM, platform modules.
 
 ## Reference
@@ -133,8 +134,9 @@ specifications/     -- the runtime design, one file per topic
   - Part VI (files `51`–`55`) covers M6: Clock, `sleep`, `delay` and
     `timed`, Random, `withSeed`, and the M6 spec list. The user approved it
     on 2026-12-01.
-  - Part VII (files `58`–`61`) covers M7: Schedule, `repeat_`, `retry` and
-    `schedule`, and the M7 spec list. It waits for approval.
+  - Part VII (files `58`–`63`) covers M7: Duration, durations in the
+    runtime, Schedule, `repeat_`, `retry` and `schedule`, and the M7 spec
+    list. It waits for approval.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of

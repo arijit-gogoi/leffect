@@ -87,9 +87,12 @@ Each of these becomes at least one spec.
 32. **A seed repeats** (M6). `withSeed` draws the same numbers on
     every run and on both runtimes, and they are v4's numbers for the same
     seed (§54).
-33. **Repeating and retrying run in constant stack** (M7 design). Attempt
-    1,000 runs at the same frame depth as attempt 1 (§60.7).
-34. **A schedule's state belongs to one run** (M7 design). Running the same
-    `repeat_` or `retry` effect again starts at attempt 1 (§58.2).
-35. **`retry` retries only recoverable errors** (M7 design). Defects and
-    interrupts end it at once, as they end `catchAll` (§60.4).
+33. **Equal durations are equal in any form** (M7 design). `millis(1)` equals
+    `nanos(1e6)` and hashes alike, and a Duration's text is the same on both
+    runtimes (§58.4, §58.5).
+34. **Repeating and retrying run in constant stack** (M7 design). Attempt
+    1,000 runs at the same frame depth as attempt 1 (§62.7).
+35. **A schedule's state belongs to one run** (M7 design). Running the same
+    `repeat_` or `retry` effect again starts at attempt 1 (§60.2).
+36. **`retry` retries only recoverable errors** (M7 design). Defects and
+    interrupts end it at once, as they end `catchAll` (§62.4).
