@@ -30,7 +30,12 @@
 ---@class leffect.AsyncFiberError : leffect.RuntimeError
 ---@field fiber table The fiber that didn't finish.
 
-local getmetatable, setmetatable = getmetatable, setmetatable
+local Equal = require("leffect.equal")
+local Hash = require("leffect.hash")
+
+local getmetatable, pcall, setmetatable = getmetatable, pcall, setmetatable
+
+local equals = Equal.equals
 
 local CauseMT = { __name = "leffect.Cause" }
 
@@ -87,8 +92,9 @@ function Cause.isEmpty(cause)
   return cause.reasons[1] == nil
 end
 
---- Two reasons are the same if they are one table, or have the same tag and
---- raw-equal payloads.
+--- Today's rule, and the fallback when a user method raises: two reasons
+--- are the same if they are one table, or have the same tag and raw-equal
+--- payloads.
 ---@param a table
 ---@param b table
 ---@return boolean
@@ -107,27 +113,107 @@ local function sameReason(a, b)
   return a.fiberId == b.fiberId
 end
 
---- Appends `reason` to `list` (holding `n` reasons) unless an equal reason is
---- already there. Returns the new count.
----@param list leffect.Cause.Reason[]
----@param n integer
+--- Two reasons are equal when they have the same tag and equal payloads. A
+--- Die's `trace` isn't compared (§47.1, decision 71).
+---@param a leffect.Cause.Reason
+---@param b leffect.Cause.Reason
+---@return boolean
+local function reasonEquals(a, b)
+  local tag = a._tag
+  if tag ~= b._tag then
+    return false
+  elseif tag == "Fail" then
+    return equals(a.error, b.error)
+  elseif tag == "Die" then
+    return equals(a.defect, b.defect)
+  end
+  return a.fiberId == b.fiberId
+end
+
 ---@param reason leffect.Cause.Reason
 ---@return integer
-local function addDistinct(list, n, reason)
-  for i = 1, n do
-    if sameReason(list[i], reason) then
-      return n
+local function reasonHash(reason)
+  local tag = reason._tag
+  local payload
+  if tag == "Fail" then
+    payload = reason.error
+  elseif tag == "Die" then
+    payload = reason.defect
+  else
+    payload = reason.fiberId
+  end
+  return Hash.combine(Hash.string(tag), Hash.hash(payload))
+end
+
+--- `reasonEquals`, falling back on `sameReason` if a user `__equals` or
+--- `__hash` raises: `combine` runs in the run loop, and must not raise
+--- (decision 72).
+---@param a leffect.Cause.Reason
+---@param b leffect.Cause.Reason
+---@return boolean
+local function sameReasonSafe(a, b)
+  if a == b then
+    return true
+  end
+  local ok, same = pcall(reasonEquals, a, b)
+  if ok then
+    return same
+  end
+  return sameReason(a, b)
+end
+
+--- The reasons kept so far, grouped by hash (4.1.5's `dedupeReasons`).
+--- Reasons whose hash raised go in `unhashed`, and are compared with every
+--- kept reason.
+---@class leffect.Cause.Kept
+---@field list leffect.Cause.Reason[]
+---@field n integer
+---@field buckets table<integer, leffect.Cause.Reason[]>
+---@field unhashed leffect.Cause.Reason[]
+
+---@param candidates leffect.Cause.Reason[]?
+---@param reason leffect.Cause.Reason
+---@return boolean
+local function anySame(candidates, reason)
+  if candidates then
+    for i = 1, #candidates do
+      if sameReasonSafe(candidates[i], reason) then
+        return true
+      end
     end
   end
-  n = n + 1
-  list[n] = reason
-  return n
+  return false
+end
+
+--- Appends `reason` to `kept` unless an equal reason is already there.
+---@param kept leffect.Cause.Kept
+---@param reason leffect.Cause.Reason
+local function addDistinct(kept, reason)
+  local ok, h = pcall(reasonHash, reason)
+  if ok then
+    local bucket = kept.buckets[h]
+    if anySame(bucket, reason) or anySame(kept.unhashed, reason) then
+      return
+    end
+    if bucket then
+      bucket[#bucket + 1] = reason
+    else
+      kept.buckets[h] = { reason }
+    end
+  else
+    if anySame(kept.list, reason) then
+      return
+    end
+    kept.unhashed[#kept.unhashed + 1] = reason
+  end
+  kept.n = kept.n + 1
+  kept.list[kept.n] = reason
 end
 
 --- The reasons of `left` followed by those of `right`, keeping only the first
---- of each set of equal reasons (4.1.5's `causeCombine`). If either cause is
---- empty, returns the other; if the result has the same reasons as `left`,
---- returns `left`.
+--- of each set of equal reasons, under Equal (4.1.5's `causeCombine`). If
+--- either cause is empty, returns the other; if the result has the same
+--- reasons as `left`, returns `left`.
 ---@param left leffect.Cause
 ---@param right leffect.Cause
 ---@return leffect.Cause
@@ -139,14 +225,16 @@ function Cause.combine(left, right)
   elseif nb == 0 then
     return left
   end
-  local merged, n = {}, 0
+  ---@type leffect.Cause.Kept
+  local kept = { list = {}, n = 0, buckets = {}, unhashed = {} }
   for i = 1, na do
-    n = addDistinct(merged, n, a[i])
+    addDistinct(kept, a[i])
   end
-  local keptLeft = n == na
+  local keptLeft = kept.n == na
   for j = 1, nb do
-    n = addDistinct(merged, n, b[j])
+    addDistinct(kept, b[j])
   end
+  local merged, n = kept.list, kept.n
   if keptLeft and n == na then
     return left
   end
@@ -449,6 +537,54 @@ function Cause.AsyncFiberError(fiber)
     message = "An asynchronous effect was executed with Effect.runSync",
     fiber = fiber,
   }, ErrorMT)
+end
+
+-- Equality (specifications/47-runtime-values.md §47.1, §47.3) --------------
+
+--- Two causes are equal when their reasons are equal, in order.
+---@param a leffect.Cause
+---@param b any
+---@return boolean
+CauseMT.__equals = function(a, b)
+  if getmetatable(b) ~= CauseMT then
+    return false
+  end
+  local x, y = a.reasons, b.reasons
+  local n = #x
+  if n ~= #y then
+    return false
+  end
+  for i = 1, n do
+    if not reasonEquals(x[i], y[i]) then
+      return false
+    end
+  end
+  return true
+end
+
+--- `Hash.array` of the reasons' hashes.
+---@param cause leffect.Cause
+---@return integer
+CauseMT.__hash = function(cause)
+  local reasons, hashes = cause.reasons, {}
+  for i = 1, #reasons do
+    hashes[i] = reasonHash(reasons[i])
+  end
+  return Hash.array(hashes)
+end
+
+--- Two Dones are equal when their values are equal.
+---@param a { value: any }
+---@param b any
+---@return boolean
+DoneMT.__equals = function(a, b)
+  return getmetatable(b) == DoneMT and equals(a.value, b.value)
+end
+
+---@param done { value: any }
+---@return integer
+DoneMT.__hash = function(done)
+  return Hash.combine(Hash.string("Done"), Hash.hash(done.value))
 end
 
 return Cause

@@ -210,3 +210,28 @@ describe("Context", function()
     end)
   end)
 end)
+
+-- Equality for Done and Context (specifications/47-runtime-values.md §47.3).
+describe("Done and Context equality", function()
+  local Cause, Equal, Hash = leffect.Cause, leffect.Equal, leffect.Hash
+
+  it("compares Dones by value", function()
+    assert.is_true(Equal.equals(Cause.Done({ 1 }), Cause.Done({ 1 })))
+    assert.are.equal(Hash.hash(Cause.Done({ 1 })), Hash.hash(Cause.Done({ 1 })))
+    assert.is_false(Equal.equals(Cause.Done(1), Cause.Done(2)))
+    assert.is_true(Equal.equals(Cause.Done(), Cause.Done()))
+    assert.is_false(Equal.equals(Cause.Done(1), { _tag = "Done", value = 1 }))
+  end)
+
+  it("compares contexts by keys and equal services", function()
+    local L = Context.Service("test/L")
+    local a = Context.add(Context.make(K, { 1 }), L, "l")
+    local b = Context.add(Context.make(L, "l"), K, { 1 })
+    assert.is_true(Equal.equals(a, b))
+    assert.are.equal(Hash.hash(a), Hash.hash(b))
+    assert.is_false(Equal.equals(a, Context.make(K, { 1 })))
+    assert.is_false(Equal.equals(Context.make(K, { 1 }), Context.make(K, { 2 })))
+    assert.is_false(Equal.equals(Context.make(K, 1), Context.make(L, 1)))
+    assert.are.equal(Hash.number(2), Hash.hash(a))
+  end)
+end)

@@ -87,3 +87,46 @@ describe("Exit", function()
     end)
   end)
 end)
+
+-- Equality for exits (specifications/47-runtime-values.md §47.2).
+describe("Exit equality", function()
+  local Equal, Hash = leffect.Equal, leffect.Hash
+
+  it("compares Successes by value, and Failures by cause", function()
+    assert.is_true(Equal.equals(Exit.succeed({ 1 }), Exit.succeed({ 1 })))
+    assert.are.equal(Hash.hash(Exit.succeed({ 1 })), Hash.hash(Exit.succeed({ 1 })))
+    assert.is_false(Equal.equals(Exit.succeed(1), Exit.succeed(2)))
+    assert.is_true(Equal.equals(Exit.fail("e"), Exit.fail("e")))
+    assert.is_true(Equal.equals(Exit.die("x", "here"), Exit.die("x", "there")))
+    assert.is_false(Equal.equals(Exit.fail("e"), Exit.die("e")))
+  end)
+
+  it("never equals a Success to a Failure", function()
+    assert.is_false(Equal.equals(Exit.succeed(nil), Exit.failCause(Cause.empty)))
+  end)
+
+  it("never equals an exit to an effect that isn't one, or to a cause", function()
+    assert.is_false(Equal.equals(
+      Exit.succeed(1),
+      Effect.sync(function()
+        return 1
+      end)
+    ))
+    assert.is_false(Equal.equals(Exit.failCause(Cause.fail(1)), Cause.fail(1)))
+    assert.is_false(Equal.equals(Cause.fail(1), Exit.failCause(Cause.fail(1))))
+  end)
+
+  it("compares effects that aren't exits by their fields, as v4 does", function()
+    local f = function()
+      return 1
+    end
+    assert.is_true(Equal.equals(Effect.sync(f), Effect.sync(f)))
+    assert.are.equal(Hash.hash(Effect.sync(f)), Hash.hash(Effect.sync(f)))
+    assert.is_false(Equal.equals(
+      Effect.sync(f),
+      Effect.sync(function()
+        return 1
+      end)
+    ))
+  end)
+end)

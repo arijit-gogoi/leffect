@@ -22,6 +22,8 @@
 --- is computed once.
 
 local Cause = require("leffect.cause")
+local Equal = require("leffect.equal")
+local Hash = require("leffect.hash")
 local core = require("leffect.core")
 local runtime = require("leffect.runtime")
 
@@ -319,6 +321,43 @@ function Context.mergeAll(...)
     return EMPTY
   end
   return make(map)
+end
+
+-- Equality (specifications/47-runtime-values.md §47.3, `Context.ts` 637) ---
+
+--- Two contexts are equal when they hold the same keys, and equal services
+--- under each key.
+---@param a leffect.Context
+---@param b any
+---@return boolean
+ContextMT.__equals = function(a, b)
+  if getmetatable(b) ~= ContextMT then
+    return false
+  end
+  local x, y = a.map, b.map
+  local count = 0
+  for key, service in next, x do
+    count = count + 1
+    local other = rawget(y, key)
+    if other == nil or not Equal.equals(service, other) then
+      return false
+    end
+  end
+  for _ in next, y do
+    count = count - 1
+  end
+  return count == 0
+end
+
+--- The number of services, as in v4.
+---@param context leffect.Context
+---@return integer
+ContextMT.__hash = function(context)
+  local count = 0
+  for _ in next, context.map do
+    count = count + 1
+  end
+  return Hash.number(count)
 end
 
 return Context

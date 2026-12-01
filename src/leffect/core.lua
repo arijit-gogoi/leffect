@@ -137,6 +137,52 @@ end
 --- A Success holding nil.
 core.exitVoid = core.exitSucceed(nil)
 
+-- Equality (specifications/47-runtime-values.md §47.2). Exits compare by tag
+-- and value or cause, as v4's exit prototype does. Other effects compare by
+-- their fields, as v4's effect primitives do: they have no Equal of their own.
+
+local Equal = require("leffect.equal")
+local Hash = require("leffect.hash")
+
+---@param effect table
+---@return boolean
+local function exitOp(effect)
+  local op = effect._op
+  return op == OP_SUCCESS or op == OP_FAILURE
+end
+
+---@param a table
+---@param b any
+---@return boolean
+EffectMT.__equals = function(a, b)
+  if getmetatable(b) ~= EffectMT then
+    return false
+  end
+  local aExit, bExit = exitOp(a), exitOp(b)
+  if aExit ~= bExit then
+    return false
+  elseif not aExit then
+    return Equal._fields(a, b)
+  elseif a._op ~= b._op then
+    return false
+  elseif a._op == OP_SUCCESS then
+    return Equal.equals(a.value, b.value)
+  end
+  return Equal.equals(a.cause, b.cause)
+end
+
+---@param effect table
+---@return integer
+EffectMT.__hash = function(effect)
+  local op = effect._op
+  if op == OP_SUCCESS then
+    return Hash.combine(Hash.string(op), Hash.hash(effect.value))
+  elseif op == OP_FAILURE then
+    return Hash.combine(Hash.string(op), Hash.hash(effect.cause))
+  end
+  return Hash._fields(effect)
+end
+
 ---@param thunk fun(): any
 ---@return leffect.Effect
 function core.sync(thunk)

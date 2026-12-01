@@ -359,3 +359,88 @@ describe("Cause", function()
     end)
   end)
 end)
+
+-- Equality for causes (specifications/47-runtime-values.md §47.1).
+describe("Cause equality", function()
+  local leffect = require("leffect")
+  local Equal, Hash = leffect.Equal, leffect.Hash
+
+  it("compares causes reason by reason, in order", function()
+    local ab = Cause.combine(Cause.fail({ code = 1 }), Cause.die("x"))
+    local ab2 = Cause.combine(Cause.fail({ code = 1 }), Cause.die("x"))
+    local ba = Cause.combine(Cause.die("x"), Cause.fail({ code = 1 }))
+    assert.is_true(Equal.equals(ab, ab2))
+    assert.are.equal(Hash.hash(ab), Hash.hash(ab2))
+    assert.is_false(Equal.equals(ab, ba))
+    assert.is_false(Equal.equals(Cause.fail(1), Cause.fail(2)))
+    assert.is_true(Equal.equals(Cause.empty, Cause.fromReasons({})))
+  end)
+
+  it("ignores a Die's trace", function()
+    assert.is_true(Equal.equals(Cause.die("x", "here"), Cause.die("x", "there")))
+    assert.are.equal(Hash.hash(Cause.die("x", "here")), Hash.hash(Cause.die("x", "there")))
+  end)
+
+  it("compares Interrupts by fiber ID", function()
+    assert.is_true(Equal.equals(Cause.interrupt(1), Cause.interrupt(1)))
+    assert.is_false(Equal.equals(Cause.interrupt(1), Cause.interrupt(2)))
+    assert.is_false(Equal.equals(Cause.interrupt(1), Cause.fail(1)))
+  end)
+
+  it("is never equal to a plain table with the same fields", function()
+    local cause = Cause.fail(1)
+    assert.is_false(Equal.equals(cause, { reasons = cause.reasons }))
+  end)
+
+  describe("combine", function()
+    it("drops a Fail whose error is a different but equal table", function()
+      local cause =
+        Cause.combine(Cause.fail({ _tag = "E", n = 1 }), Cause.fail({ _tag = "E", n = 1 }))
+      assert.are.equal(1, #cause.reasons)
+    end)
+
+    it("keeps the first of each set of equal reasons, in order", function()
+      local first = { _tag = "E" }
+      local cause = Cause.combine(
+        Cause.fromReasons({ { _tag = "Fail", error = first }, { _tag = "Die", defect = "d" } }),
+        Cause.fromReasons({
+          { _tag = "Fail", error = { _tag = "E" } },
+          { _tag = "Fail", error = "z" },
+        })
+      )
+      assert.are.same({ "Fail", "Die", "Fail" }, tags(cause))
+      assert.are.equal(first, cause.reasons[1].error)
+      assert.are.equal("z", cause.reasons[3].error)
+    end)
+
+    it("returns the left cause when nothing is added", function()
+      local left = Cause.fail({ code = 1 })
+      assert.are.equal(left, Cause.combine(left, Cause.fail({ code = 1 })))
+    end)
+
+    it("neither raises nor drops anything when a user __equals or __hash raises", function()
+      local mt = {
+        __equals = function()
+          error("equals boom")
+        end,
+        __hash = function()
+          return 1
+        end,
+      }
+      local badHash = {
+        __equals = function()
+          return true
+        end,
+        __hash = function()
+          error("hash boom")
+        end,
+      }
+      local a, b = setmetatable({}, mt), setmetatable({}, mt)
+      assert.are.equal(2, #Cause.combine(Cause.fail(a), Cause.fail(b)).reasons)
+      assert.are.equal(1, #Cause.combine(Cause.fail(a), Cause.fail(a)).reasons)
+      local c, d = setmetatable({}, badHash), setmetatable({}, badHash)
+      assert.are.equal(2, #Cause.combine(Cause.fail(c), Cause.fail(d)).reasons)
+      assert.are.equal(1, #Cause.combine(Cause.fail(c), Cause.fail(c)).reasons)
+    end)
+  end)
+end)
