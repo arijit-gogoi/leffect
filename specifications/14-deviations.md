@@ -57,6 +57,11 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Nanoseconds (M6) | `bigint` | Floats. Wall-clock nanoseconds hold to about 256 ns | Lua has no bigint (decision 79, §51.1). |
 | `TestClock` (M6) | `TestClock` in `effect/testing` | Not provided | The test scheduler's virtual clock plays its role (decision 84, §51.2). |
 | `Effect.timed` (M6) | Succeeds with a tuple `[Duration, A]` | Succeeds with a pair `{ ms, value }` | An effect succeeds with one value (decision 81, §52.3). |
+| Keyword names (M7 design) | `Effect.repeat`, `Schedule.while`, and the options `while` and `until` | `Effect.repeat_`, `Schedule.while_`, `while_` and `until_` | `repeat`, `while` and `until` are Lua keywords (decision 89, §60.1). |
+| Schedule delays (M7 design) | `Duration`, and a step succeeds with a tuple `[Output, Duration]` | Milliseconds, and a step succeeds with a pair `{ output, ms }` | No Duration module, and an effect succeeds with one value (decision 87, §58). |
+| `repeatOrElse`'s metadata (M7 design) | An `Option` | The metadata, or nil before the first step | No Option type (§15, §60.3). |
+| Schedule's API (M7 design) | `concatResult`, `cron`, `setInputType`, and a builder function for `repeat` and `retry` | Not provided | No Result, Cron or DateTime yet; the rest exist for TypeScript (decision 92). |
+| `Schedule.identity` (M7 design) | A function that returns the schedule | The schedule itself | The function exists for TypeScript's types (§59.1). |
 
 Everything else follows 4.1.5:
 - frames and `onPop`/`contAll`;
@@ -139,7 +144,8 @@ Everything else follows 4.1.5:
   `makeCompareMap` (§45).
 - **A Duration module (M6):** v4's `Duration` gives units, parsing of
   strings such as `"5 seconds"`, and arithmetic. Leffect keeps milliseconds
-  as numbers. Schedule may want Duration (decision 79).
+  as numbers. M7 designed Schedule on milliseconds too (decision 87), so
+  nothing built so far needs Duration.
 - **Wall time from the monotonic clock (M6):** v4 derives wall nanoseconds
   from the monotonic clock plus an origin, and re-anchors when they drift
   apart by more than a second. Leffect reads the two separately (§51.3).

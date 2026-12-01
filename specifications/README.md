@@ -15,7 +15,8 @@ built the same day, the items below the cut line included. The M5 design
 with decisions 66 and 68 changed to follow v4. M5 was built the same day,
 the items below the cut line included. The M6 design (Part VI, §51–§57)
 was drafted and approved on 2026-12-01, and M6 was built the same day,
-the items below the cut line included.
+the items below the cut line included. The M7 design (Part VII, §58–§63)
+was drafted on 2026-12-01, and waits for approval.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are
@@ -137,3 +138,19 @@ taken on the user's behalf.
 | [51-clock.md](51-clock.md) | §51 Clock, §52 `sleep`, `delay` and `timed` |
 | [53-random.md](53-random.md) | §53 Random, §54 `withSeed` |
 | [55-m6-plan.md](55-m6-plan.md) | §55 Specs for M6, §56 Implementation order, §57 Decisions |
+
+### Part VII: M7
+
+Part VII designs M7: Schedule, and the Effect functions that run one. It
+follows 4.1.5's `Schedule.ts`, `internal/schedule.ts` and the Done helpers of
+`Pull.ts`. It needs the Clock and Random of Part VI, `Cause.Done` from
+Part IV and a Reference from Part III. Delays are milliseconds. `repeat`,
+`while` and `until` are Lua keywords, so they become `repeat_`, `while_` and
+`until_`. Below the cut line are `concat`, `max` and `min`. §14 lists the
+deviations, and §63 the decisions taken on the user's behalf.
+
+| File | Sections |
+|---|---|
+| [58-schedule.md](58-schedule.md) | §58 Schedule: the model, §59 Constructors and combinators |
+| [60-repetition.md](60-repetition.md) | §60 `repeat_`, `retry` and `schedule` |
+| [61-m7-plan.md](61-m7-plan.md) | §61 Specs for M7, §62 Implementation order, §63 Decisions |
