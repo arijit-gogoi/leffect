@@ -195,6 +195,8 @@ These never pull.
 ### 106.3 Consuming sinks
 
 `initial` is a function, called once per run, as in `runFold` (§100.1).
+As in v4, `head`, `last` and `collect` are functions that take no
+argument, and `drain`, `sum`, `count`, `never` and `timed` are values.
 
 | Function | Ends with | Leftover | Stops |
 |---|---|---|---|
@@ -209,9 +211,9 @@ These never pull.
 | `Sink.reduceWhileEffect(initial, predicate, f)` | the same, with an effectful `f` | the rest of the chunk | as `reduceWhile` |
 | `Sink.sum` | the sum, from 0, with `+` | none | at the end |
 | `Sink.count` | the number of elements | none | at the end |
-| `Sink.collect` | a list of the elements, with `n` | none | at the end |
-| `Sink.head` | `some` of the first element, or `none` | the rest of the first chunk | after the first chunk |
-| `Sink.last` | `some` of the last element, or `none` | none | at the end |
+| `Sink.collect()` | a list of the elements, with `n` | none | at the end |
+| `Sink.head()` | `some` of the first element, or `none` | the rest of the first chunk | after the first chunk |
+| `Sink.last()` | `some` of the last element, or `none` | none | at the end |
 | `Sink.find(predicate)` | `some` of the first element that matches, or `none` | the rest of the chunk | at the match |
 | `Sink.take(n)` | a list of the first `n` elements | the rest of the chunk that reaches `n` | once it has `n`; it doesn't pull again when a chunk ends at `n` |
 | `Sink.takeWhile(predicate)` | a list of the elements before the first that fails | the rest of the chunk after that element, which is dropped (Sink.ts 1981) | at that element |
