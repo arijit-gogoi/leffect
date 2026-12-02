@@ -90,7 +90,7 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Schema paths (M11 design) | List indexes from 0 | From 1 | Lua's lists count from 1 (decision 147, §88.5). |
 | Schema strings (M11 design) | UTF-16 lengths; Unicode whitespace; `isPattern` takes a RegExp | Byte lengths; `%s`; a Lua pattern, printed as `the pattern <p>` | Lua strings are bytes (decision 148, §91.4). |
 | Number text (M11 design) | `String(n)` and `format(n)` write whole numbers below 1e21 in full, and `0.00001` and `1e-7` | `leffect.format`'s text (§66.4): `1e+20`, `1e-05`, `1e-07` | One number text for M8, M9 and M11, the same on both runtimes. Check messages and `NumberFromString` show it (§91.4). |
-| `NumberFromString` (M11 design) | JavaScript's `Number(s)` | `tonumber`, plus `Number`'s rules for empty strings, `Infinity` and NaN | Lua's number syntax (decision 149, §92.1). |
+| `NumberFromString` (M11 design) | JavaScript's `Number(s)` trims Unicode whitespace | The same grammar, trimming `%s` only | Lua strings are bytes (decision 149, §92.1). |
 | Record number keys (M11 design) | A `Number` key schema selects the string keys that read as numbers | It selects number keys | A Lua key can be a number (§90.5). |
 | Schema compilers (M11 design) | A compiler registry with JIT and AOT compilers; the `concurrency` option | The interpreter only; items are parsed in order | Decision 150 (§89.2). |
 | `make` and `asserts` (M11 design) | Throw `Error("Schema validation failed")` with the issue as its cause | Raise the `SchemaError` | Lua has no `Error` class (decision 151, §89.5). |

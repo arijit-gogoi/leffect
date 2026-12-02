@@ -33,7 +33,9 @@ A rejected value gives `InvalidType` (§93.1). Under Node,
 - **`Schema.Literal(value)`** accepts the values equal (`==`) to `value`,
   which must be a string, a number or a boolean. Its expected text is the
   value's `leffect.format` text: `"a"`, `1`, `true`. Under Node,
-  `Literal("a")` rejects `"b"` with `Expected "a"`.
+  `Literal("a")` rejects `"b"` with `Expected "a"`. A number that isn't
+  finite raises at level 2, as v4 throws
+  `A numeric literal must be finite, got NaN`.
 - **`Schema.Literals(values)`** is a union (§90.6) of one `Literal` per
   value. Under Node, `Literals({ "a", "b" })` rejects `"c"` with
   `Expected "a" | "b"`.
@@ -128,6 +130,11 @@ these, with or without checks. As in v4:
   `Record(String:check(isMinLength(2)), Number)` decodes `{ a = 1 }` to
   `{}`, and with `"error"` rejects it with
   `Expected no excess property\n  at ["a"]`.
+
+Any other key schema raises at level 2, as v4 throws
+`Invalid index signature parameter Boolean`. So does an index signature
+whose value schema is optional (`optionalKey` or `optional`): a key a
+record doesn't select is already allowed to be absent.
 
 In v4 every key is a string, and a `Number` key schema selects the string
 keys that read as numbers. A Lua key can be a number, so `Number` selects
@@ -331,8 +338,11 @@ Under Node, on `String`:
 - **`filter:abort()`** returns the filter, aborting.
 - **`filter:and_(other, annotations)`** returns a group of the two.
 - **`Schema.makeFilterGroup(checks, annotations)`** returns a group: its
-  checks run in order as one check. Its text in a message is its
-  `expected` annotation, else its members' texts joined by ` & `.
+  checks run in order as one check. A failure inside a group reports the
+  member filter that failed, with that filter's text and message. The
+  group's own annotations don't show in messages: under Node,
+  `makeFilterGroup({ isMinLength(3), isPattern("^a") }, { expected =
+  "a good string" })` still reports both members' texts.
 
 A filter is a table with `_tag = "Filter"`, a group one with
 `_tag = "FilterGroup"`.
@@ -389,8 +399,15 @@ These rules apply to the table:
   uses 0 for a negative one, as v4's `normalizeCardinality`. A number that
   isn't finite raises at level 2.
 - `isPattern` takes a Lua pattern. `string.find(v, p)` finds it anywhere,
-  unless it starts with `^`. v4 takes a RegExp and prints
-  `a string matching the RegExp <source>` (§14).
+  unless it starts with `^`. `<p>` is the pattern as given, unquoted, as
+  v4 prints the RegExp's source: `a string matching the pattern ^a`. v4
+  takes a RegExp and prints `a string matching the RegExp <source>`
+  (§14).
+- The comparisons order numbers as v4's `Order.Number` does: NaN is less
+  than every other number. So `isLessThan` and `isLessThanOrEqualTo`
+  accept NaN, and `isGreaterThan`, `isGreaterThanOrEqualTo` and
+  `isBetween` reject it, as under Node. A bound that isn't a finite number
+  raises at level 2, as v4 throws `Expected a finite number`.
 - `isInt` is v4's `Number.isSafeInteger`. It goes by value, so a Lua 5.4
   float such as `2.0` is an integer.
 - Each filter takes optional annotations last, merged over its own:

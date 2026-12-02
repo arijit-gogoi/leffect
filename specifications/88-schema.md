@@ -280,6 +280,18 @@ two sides of `s`:
 - the chain of links runs the other way;
 - the checks of the type side run on the input, the value to encode.
 
+A container (a struct, a tuple, an array, a record, a union or a
+declaration) keeps the checks of its encoded side apart, as v4's
+`encodingChecks`. `flip` swaps the two sets, so when encoding, the
+container's own checks run on the input once its children are encoded.
+`toType` merges them back. `toEncoded` keeps a container's checks only
+when no node below it has a link or is a suspend. Otherwise a union keeps
+none, and the other containers keep only the length checks of §91.4,
+which hold on both sides. Under Node, a struct
+`{ a = NumberFromString }` checked with a filter on `a > 0` encodes
+`{ a = 1 }` to `{ a = "1" }` and rejects `{ a = -1 }` with the filter's
+text, and its `toEncoded` accepts `{ a = "x" }`.
+
 So `encodeUnknownExit(s)(x)` is `decodeUnknownExit(flip(s))(x)`. Under
 Node, encoding `12` with `NumberFromString` gives `"12"`, and encoding
 `"x"` fails with `Expected number`. Encoding `1` with
@@ -324,6 +336,10 @@ stay as they are. The other runners run the effect with
 - `decodeUnknownSync` raises the `SchemaError` table itself, as v4 throws
   its `SchemaError`. Under Node, the thrown error prints as
   `SchemaError(Expected string)`.
+
+A decode whose result is missing, as when a getter turns the top-level
+value into `MISSING` (§92.1), fails with `InvalidValue`: under Node,
+`Expected a valid value`.
 
 Each runner checks that `s` is a schema and raises at level 2 otherwise.
 

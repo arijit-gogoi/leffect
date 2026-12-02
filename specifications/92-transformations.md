@@ -37,12 +37,21 @@ These getters are built on the five, as in v4:
   `some(nil)`, and passes any other value.
 - `required(annotations)` fails with `MissingKey(annotations)` for
   `none()`.
-- `Number()` turns a string into a number, as JavaScript's `Number(s)`:
-  `tonumber(s)` when that gives a number; else 0 for a string that is
-  empty or only whitespace; else plus or minus infinity for `Infinity`,
-  with an optional sign, between optional whitespace; else NaN. Lua's
-  number syntax applies where the two differ: hexadecimal floats are
-  numbers, and `0b` and `0o` prefixes aren't.
+- `Number()` turns a string into a number by the grammar of JavaScript's
+  `Number(s)`, once the whitespace (`%s`) at both ends is removed:
+  - an empty string gives 0;
+  - `Infinity`, with an optional sign, gives plus or minus infinity;
+  - `0b`, `0o` or `0x` (or `0B`, `0O`, `0X`) with their digits gives that
+    integer, with no sign;
+  - a decimal numeral gives its value, `-0` included: an optional sign,
+    digits with an optional point, and an optional exponent;
+  - anything else gives NaN.
+
+  `tonumber` alone isn't enough: it differs between the runtimes (LuaJIT
+  reads `inf`, `nan` and `0b1`, and Lua 5.4 reads `-0` as the integer 0),
+  and it reads Lua's hexadecimal floats and signed hexadecimal, which
+  JavaScript doesn't. Under Node, `"-0x10"`, `"0x1p4"` and `"1_000"` give
+  NaN, and `"0b1"` gives 1.
 - `String()` turns a value into a string: a number gives its
   `leffect.format` text (`"12"`, `"1.5"`, `"NaN"`, `"Infinity"`,
   `"1e+21"`), which is JavaScript's `String(n)` except at the extremes
@@ -65,8 +74,9 @@ These getters are built on the five, as in v4:
   **`transformOptional({ decode = f, encode = g })`** wrap `f` and `g` in
   the SchemaGetter function of the same name.
 - **`passthrough()`** passes both ways.
-- **`numberFromString`** is `Transformation(SchemaGetter.Number(),
-  SchemaGetter.String())`.
+- **`numberFromString`** decodes with `SchemaGetter.Number()`. It encodes
+  with `SchemaGetter.String()`, except that `-0` encodes to `"-0"`, as in
+  v4.
 - **`trim()`** is `Transformation(SchemaGetter.trim(),
   SchemaGetter.passthrough())`.
 
@@ -113,20 +123,22 @@ with `cannot encode`, and with `forbiddenEncoding` with
 
 | Schema | Is |
 |---|---|
-| `NumberFromString` | `String:decodeTo(Number, SchemaTransformation.numberFromString)` |
-| `FiniteFromString` | `String:decodeTo(Finite, SchemaTransformation.numberFromString)` |
+| `NumberFromString` | `S:decodeTo(Number, SchemaTransformation.numberFromString)`, where `S` is `String:annotate({ expected = "a string that will be decoded as a number" })` |
+| `FiniteFromString` | `S:decodeTo(Finite, SchemaTransformation.numberFromString)`, where `S` is `String` with `expected = "a string that will be decoded as a finite number"` |
 | `Trimmed` | `String:check(isTrimmed())` |
-| `Trim` | `String:decodeTo(Trimmed, SchemaTransformation.trim())` |
+| `Trim` | `S:decodeTo(Trimmed, SchemaTransformation.trim())`, where `S` is `String` with `expected = "a string that will be decoded as a trimmed string"` |
 
-`isTrimmed()` is in §91.4.
+`isTrimmed()` is in §91.4. The `expected` annotations are v4's. They
+don't change messages (§90.10): `NumberFromString` still rejects 1 with
+`Expected string`.
 
 Under Node:
 - `NumberFromString` decodes `"12"` to 12, `"abc"` to NaN, `""` to 0,
   `" 1 "` to 1, `"1e3"` to 1000, `"0x10"` to 16, and `"Infinity"` to
   infinity. It rejects 1 with `Expected string`, inside an `Encoding`
   issue.
-- It encodes 12 to `"12"`, 1.5 to `"1.5"` and NaN to `"NaN"`, and rejects
-  `"x"` with `Expected number`.
+- It encodes 12 to `"12"`, 1.5 to `"1.5"`, NaN to `"NaN"` and `-0` to
+  `"-0"`, and rejects `"x"` with `Expected number`.
 - `FiniteFromString` rejects `"abc"` with `Expected a finite number`.
 - `Trim` decodes `"  a "` to `"a"` and rejects 1 with `Expected string`.
   Encoding `"  a "` fails with
@@ -202,6 +214,8 @@ an issue with an empty path and no override, by these rules:
 - For a leaf, or an `AnyOf` with no issues, whose path isn't empty, the
   text is `<message>\n  at <path>`. A `Composite`'s text is only its
   issues' texts, each with its own path.
+- An override passes down to every issue below it. Under Node, a filter
+  with `{ message = "M" }` that returns `{ "e1", "e2" }` gives `M\nM`.
 
 **A filter's message** is the filter's own message, or else its issue's
 own message (§93.4). If neither exists and its issue is an

@@ -20,7 +20,9 @@ These items come last in the build (§97). The user kept them all
 
 `<s>` is the string's `leffect.format` text, `"a"`. The three string
 tests compare plain text, not patterns. `isMultipleOf` raises at level 2
-unless `n` is finite and not 0, as v4 throws a RangeError. Its remainder
+unless `n` is finite and not 0, as v4 throws a RangeError, and its text
+uses the absolute value of `n`. For two whole numbers, the test is
+`math.fmod`. Otherwise its remainder
 scales both numbers to integers by the larger count of decimal places in
 their texts, so `0.3` is a multiple of `0.1` and `0.35` isn't, as under
 Node.
@@ -92,7 +94,10 @@ Under Node, `TaggedStruct("A", { a = String })` decodes
   { value })`.
 - **`Schema.StructWithRest(struct, records)`** is a struct with the index
   signatures of the records. Each key that a record selects must match its
-  value schema, a field's key included.
+  value schema, a field's key included. A field name that two of them
+  declare raises at level 2, as v4 throws `Duplicate identifier`. So does
+  a struct or record with a link, and a tuple with a link given to
+  `TupleWithRest`.
 
 Under Node:
 - `TupleWithRest(Tuple({ String }), { Number, Boolean })` decodes

@@ -195,9 +195,11 @@ Item 1 is decision 140; item 2 is decisions 144, 145 and 151.
     `isPattern` takes a Lua pattern. v4 counts UTF-16 code units and
     takes a RegExp.
 149. **Numbers** (§88.5, §91.4, §92.1). `Number` accepts every number;
-    `isInt` goes by value, up to `2^53 - 1`; `SchemaGetter.Number()` is
-    `tonumber` plus JavaScript's rules for empty strings, `Infinity` and
-    NaN; `SchemaGetter.String()` prints numbers as `leffect.format` does.
+    `isInt` goes by value, up to `2^53 - 1`; `SchemaGetter.Number()`
+    follows the grammar of JavaScript's `Number(s)`, with `%s` for
+    whitespace; `SchemaGetter.String()` prints numbers as `leffect.format`
+    does. The build replaced "`tonumber` plus JavaScript's rules":
+    `tonumber` reads different numbers on the two runtimes.
 150. **One parser, and Exits when synchronous** (§89.2). Leffect ports
     v4's interpreter, not its compiler registry or its JIT and AOT
     compilers. A parser returns an Exit unless an effect is needed, as
