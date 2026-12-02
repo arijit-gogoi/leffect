@@ -19,7 +19,8 @@ the items below the cut line included. The M7 design (Part VII, §58–§65)
 was drafted and approved on 2026-12-01, and M7 was built the same day,
 the items below the cut line included. The M8 design (Part VIII, §66–§73)
 was drafted and approved on 2026-12-02, and M8 was built the same day,
-the items below the cut line included.
+the items below the cut line included. The M9 design (Part IX, §74–§80)
+was drafted on 2026-12-02.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are
@@ -180,3 +181,19 @@ on the user's behalf.
 | [68-result.md](68-result.md) | §68 Result |
 | [69-runtime-options.md](69-runtime-options.md) | §69 The functions that waited, §70 Duration and Schedule |
 | [71-m8-plan.md](71-m8-plan.md) | §71 Specs for M8, §72 Implementation order, §73 Decisions |
+
+### Part IX: M9
+
+Part IX designs M9: logging. It follows 4.1.5's `LogLevel.ts`, `Logger.ts`,
+`References.ts` and `Console.ts`, and the logging part of
+`internal/effect.ts`. All logging state is References in the fiber's
+context. M9 adds `Cause.pretty`, a small Console, and `fiber:getRef`. Below
+the cut line are the structured and JSON formats and `Logger.batched`.
+Tracing is M10 (decision 113). §14 lists the deviations, and §80 the
+decisions taken on the user's behalf.
+
+| File | Sections |
+|---|---|
+| [74-logging.md](74-logging.md) | §74 Logging: the model, §75 The Effect functions and LogLevel |
+| [76-loggers.md](76-loggers.md) | §76 Logger, §77 Cause.pretty, Console and JSON |
+| [78-m9-plan.md](78-m9-plan.md) | §78 Specs for M9, §79 Implementation order, §80 Decisions |
