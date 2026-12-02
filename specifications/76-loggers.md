@@ -140,10 +140,10 @@ list of outputs, with `n`, to an effect. These steps follow v4:
   need `console.group`, a TTY check and ANSI colors, which depend on the
   host. They belong with the platform modules (Later).
 - **`toFile`.** It needs FileSystem (Later).
-- **`tracerLogger`.** It comes with tracing in M10. In v4, `CurrentLoggers`
-  defaults to `defaultLogger` and `tracerLogger`. In Leffect it is
-  `defaultLogger` alone until M10. With no span, v4's `tracerLogger` does
-  nothing, so output is the same. §14 gets a row.
+- **`tracerLogger`.** It came with tracing in M10 (§84.1). Since then,
+  `CurrentLoggers` defaults to `defaultLogger` and `tracerLogger`, as in
+  v4 (decision 133). With no span, `tracerLogger` does nothing, so output
+  is the same as in M9.
 - **`Effect.ignore`'s `log` option and `References.UnhandledLogLevel`.**
   Leffect has no `Effect.ignore` yet.
 - **Logging unhandled failures.** v4 doesn't log them: under Node,

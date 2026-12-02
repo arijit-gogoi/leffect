@@ -51,7 +51,7 @@ This has the following results:
 
 ### 81.2 The Tracer module
 
-`leffect.tracer` requires only Context and Option when it loads. It takes
+`leffect.tracer` requires only Context when it loads. It takes
 the ISAAC generator from `leffect.random` on first use, because that module
 requires `leffect.effect`, which requires `leffect.tracer`. It has these
 values:

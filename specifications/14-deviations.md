@@ -72,17 +72,16 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | `all` on a record (M8) | `Option.all` and `Result.all` read a record in insertion order | Sorted key order | As `Effect.all` (§22.3, §67). |
 | ISO nanoseconds (M8) | `fromIso` and `formatIso` work in `bigint` nanoseconds | Floats, exact to 2^53 ns, about 104 days. `formatIso` splits a `Millis` value in whole milliseconds, so it stays exact there | Lua has no bigint (§70.1, §71). |
 | `Schedule.identity` (M7) | A function that returns the schedule | The schedule itself | The function exists for TypeScript's types (§61.1). |
-| Default loggers (M9) | `defaultLogger` and `tracerLogger` | `defaultLogger` until M10 | Tracing is M10 (decision 113). With no span, `tracerLogger` prints nothing, so the output is the same (§76.6). |
 | Logger `date` (M9) | A `Date` | Milliseconds since the Unix epoch | Lua has no `Date` (decision 117). |
 | Log levels on the fiber (M9) | Cached on the fiber (`fiberCached`) | Read from the context at each log call | One lookup; the fiber stays unchanged (decision 116). |
 | Annotation order (M9) | Insertion order | Sorted key order; `formatJson`'s top level keeps v4's order | Lua tables have no order (§76.3, decision 119). |
-| Span `end` (M10 design) | `span.end(endTime, exit)` | `span:end_(endTime, exit)`; a custom tracer's spans must have `end_` | `end` is a Lua keyword (decision 128, §81.3). |
-| Span ids (M10 design) | Made by `Hex.random` when first read | Made with the span, from a private ISAAC generator | LuaJIT doesn't seed `math.random`; the fiber's Random would move seeded numbers (decision 127, §81.4). |
-| Span times (M10 design) | `bigint` nanoseconds | Float nanoseconds; `0` for `0n` | Lua has no bigint (decision 131, §81.5). |
-| Tracer state on the fiber (M10 design) | The tracer, `TracerEnabled` and the parent span are cached on the fiber | Read from the context at each call | As decision 116 (decision 129). |
-| Span names (M10 design) | Not checked | Must be a string, or the call raises | §14's argument checks (decision 130, §82.1). |
-| Stack frames (M10 design) | `captureStackTrace`, `CurrentStackFrame`, frames pushed by `withParentSpan` and `fn`; `Tracer.context` | Left out | They capture JavaScript stacks; `Tracer.context` needs a run-loop change (decision 134, §84.4). |
-| `Effect.fn`'s body (M10 design) | A generator function, or a function that returns an effect; `{ self }` for `this` | A gen body, `body(run, ...)` | A Lua function can't show whether it is a generator (decision 135, §84.3). |
+| Span `end` (M10) | `span.end(endTime, exit)` | `span:end_(endTime, exit)`; a custom tracer's spans must have `end_` | `end` is a Lua keyword (decision 128, §81.3). |
+| Span ids (M10) | Made by `Hex.random` when first read | Made with the span, from a private ISAAC generator | LuaJIT doesn't seed `math.random`; the fiber's Random would move seeded numbers (decision 127, §81.4). |
+| Span times (M10) | `bigint` nanoseconds | Float nanoseconds; `0` for `0n` | Lua has no bigint (decision 131, §81.5). |
+| Tracer state on the fiber (M10) | The tracer, `TracerEnabled` and the parent span are cached on the fiber | Read from the context at each call | As decision 116 (decision 129). |
+| Span names (M10) | Not checked | Must be a string, or the call raises | §14's argument checks (decision 130, §82.1). |
+| Stack frames (M10) | `captureStackTrace`, `CurrentStackFrame`, frames pushed by `withParentSpan` and `fn`; `Tracer.context` | Left out | They capture JavaScript stacks; `Tracer.context` needs a run-loop change (decision 134, §84.4). |
+| `Effect.fn`'s body (M10) | A generator function, or a function that returns an effect; `{ self }` for `this` | A gen body, `body(run, ...)` | A Lua function can't show whether it is a generator (decision 135, §84.3). |
 | Log values (M9) | `console.log` prints non-strings with `util.inspect` | `leffect.format` text | The same text on both runtimes (§76.2, decision 120). |
 | `Cause.pretty` (M9) | A plain object is named `Error`; every JavaScript falsy value is an unknown error; the JavaScript stack | A tagged table is named by its `_tag`; only nil and false are unknown errors; the Lua traceback | Tagged tables play the role of `Data.TaggedError` (§77.1, decision 121). |
 | Nil annotation (M9) | The key stays, with `undefined` | The key is removed | A Lua table can't hold nil (§75.2, decision 122). |
@@ -120,7 +119,7 @@ Everything else follows 4.1.5:
 - **Immediate start:** v4's `startImmediately` for forks, and its immediate
   `runFork`, save a tick. They are safe under invariant 1 only when no loop is
   running. Skip them until a benchmark asks for them.
-- **Fiber-aware tracebacks:** closed by the M10 design. M1 gives Lua
+- **Fiber-aware tracebacks:** closed by M10. M1 gives Lua
   tracebacks for defects only. v4 annotates causes with stack frames, which
   capture JavaScript stacks, and M10 leaves them out (decision 134).
 - **Coroutine cleanup (M2):** whether to `coroutine.close` abandoned gen

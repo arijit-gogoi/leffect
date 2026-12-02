@@ -54,8 +54,9 @@ other two that `enabled` is a boolean. Each raises at level 2 otherwise.
   at 6 ms.
 - **`Effect.withParentSpan(self, span)`** (method) runs `self` with `span`
   as the current span: `provideService(self, Tracer.ParentSpan, span)`.
-  `span` can be native or external. v4 also pushes a stack frame for a
-  native span. Leffect doesn't (§84.4).
+  `span` can be native or external. It must be a table, or the function
+  raises at level 2. v4 also pushes a stack frame for a native span.
+  Leffect doesn't (§84.4).
 
 `makeSpan`, `makeSpanScoped` and `useSpan` read the context when the effect
 runs, not when it is made. `options` must be a table or nil, or the
@@ -92,8 +93,8 @@ function raises at level 2.
   it succeeds.
 - **`Effect.linkSpans(self, span, attributes)`** (method) runs `self` with
   links added at the end of `TracerSpanLinks`. `span` is a span, or a list
-  of spans: a table with a `_tag` is one span. Each span gets a link with
-  `attributes`, or `{}`. Spans made in that region get the links (§82.2,
+  of spans: a table with a `_tag` is one span. Anything but a table raises
+  at level 2. Each span gets a link with `attributes`, or `{}`. Spans made in that region get the links (§82.2,
   step 4). Under Node, `linkSpans` with `[ext, ext]` around `linkSpans(ext,
   { a = 1 })` around a span with `links = { { span = ext, attributes = { o
   = 1 } } }` gives the links in that order: `{}`, `{}`, `{ a = 1 }`,
@@ -155,6 +156,11 @@ program without spans prints the same as in M9.
   `Layer.span`) mapped to `withParentSpan(self, span)`. Under Node, a
   service built by `Layer.withSpan(svc, "LW")` sees `LW` as its current
   span, and `LW` ends when the layer's scope closes.
+
+`Layer.withSpan` and `Layer.withParentSpan` are also methods on layers, as
+Layer's other combinators are (§27). A name that isn't a string, options
+that aren't a table, an `onEnd` that isn't a function, or a span that isn't
+a table raises at level 2.
 
 ### 84.3 `Effect.fn` (below the cut line)
 

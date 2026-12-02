@@ -47,7 +47,7 @@ src/leffect/
                     -- Duration, Effect, Equal, Exit, Fiber, Hash, Latch, Layer,
                     -- LogLevel, Logger, Option, PubSub, Queue, Random, Ref,
                     -- References, Result, Schedule, Scope, Semaphore,
-                    -- SynchronizedRef, run
+                    -- SynchronizedRef, Tracer, run
   core.lua          -- effect representation: shared metatable, op names, primitives
   effect.lua        -- public API: constructors, combinators, runners
   exit.lua
@@ -69,8 +69,9 @@ src/leffect/
   format.lua        -- internal: the text of values, and JSON, for Option,
                     -- Result and the loggers
   loglevel.lua, logger.lua -- LogLevel and Logger: levels, loggers, formats
-  references.lua    -- References: the log level, annotation and span keys
+  references.lua    -- References: the log and tracer keys
   console.lua       -- Console: where loggers write
+  tracer.lua        -- Tracer: spans, the native tracer, the tracing keys
   scheduler/test.lua
   scheduler/luv.lua -- luv adapter; luv is optional
 spec/               -- busted specs

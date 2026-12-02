@@ -20,7 +20,7 @@ nothing to the fiber's fields or to the run loop.
 | `References.CurrentLogLevel` | `"effect/References/CurrentLogLevel"` | `"Info"` |
 | `References.CurrentLogAnnotations` | `"effect/References/CurrentLogAnnotations"` | `{}` |
 | `References.CurrentLogSpans` | `"effect/References/CurrentLogSpans"` | `{}` |
-| `Logger.CurrentLoggers` | `"effect/Logger/CurrentLoggers"` | `{ Logger.defaultLogger }` |
+| `Logger.CurrentLoggers` | `"effect/Logger/CurrentLoggers"` | `{ Logger.defaultLogger, Logger.tracerLogger }` (M10, §84.1) |
 | `Logger.LogToStderr` | `"effect/Logger/LogToStderr"` | `false` |
 | `Console.Console` | `"effect/Console"` | the default console (§77.2) |
 
