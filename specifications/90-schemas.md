@@ -359,10 +359,10 @@ with `Expected a value with a length of at least 3`, and with
 
 | Filter | Passes when | Expected text |
 |---|---|---|
-| `isMinLength(n)` | `#v >= n` | `a value with a length of at least <n>` |
-| `isMaxLength(n)` | `#v <= n` | `a value with a length of at most <n>` |
-| `isBetweenLength(a, b)` | `a <= #v <= b` | `a value with a length between <a> and <b>`; `a value with a length of <a>` when `a == b` |
-| `isNonEmpty()` | `#v >= 1` | `a value with a length of at least 1` |
+| `isMinLength(n)` | its length is at least `n` | `a value with a length of at least <n>` |
+| `isMaxLength(n)` | its length is at most `n` | `a value with a length of at most <n>` |
+| `isBetweenLength(a, b)` | its length is from `a` to `b` | `a value with a length between <a> and <b>`; `a value with a length of <a>` when `a == b` |
+| `isNonEmpty()` | its length is at least 1 | `a value with a length of at least 1` |
 | `isPattern(p)` | `string.find(v, p)` | `a string matching the pattern <p>` |
 | `isTrimmed()` | `v` has no whitespace (`%s`) at either end | `a string with no leading or trailing whitespace` |
 | `isGreaterThan(n)` | `v > n` | `a value greater than <n>` |
@@ -374,12 +374,20 @@ with `Expected a value with a length of at least 3`, and with
 | `isFinite()` | `v` isn't NaN or infinite | `a finite number` |
 
 These rules apply to the table:
-- `<n>` is the number's `leffect.format` text: `1.5`, `1e+21`, and `0`
-  for `-0`, as v4's `format` gives.
-- A length is `#v`: the bytes of a string, the items of a decoded list
-  (§88.5). A length filter takes a finite number, floors it, and uses 0
-  for a negative one, as v4's `normalizeCardinality`. A number that isn't
-  finite raises at level 2.
+- `<n>` is the number's `leffect.format` text (§66.4): `1.5`, `1e+21`,
+  and `0` for `-0`, as v4's `format` gives. The two differ at the
+  extremes. JavaScript writes whole numbers below 1e21 in full, where
+  Leffect writes an exponent from about 1e16: under Node,
+  `isGreaterThan(1e20)` gives `a value greater than 100000000000000000000`,
+  and Leffect gives `a value greater than 1e+20`. Below 1e-4, JavaScript
+  writes `0.00001` and `1e-7`, and Leffect `1e-05` and `1e-07`. §14 has a
+  row.
+- A length is the byte count of a string, or the length of a list, found
+  by a key scan (§88.5), never by `#`. Any other value fails a length
+  filter, a table that isn't a list included, as in v4, where such a value
+  has no `length`. A length filter takes a finite number, floors it, and
+  uses 0 for a negative one, as v4's `normalizeCardinality`. A number that
+  isn't finite raises at level 2.
 - `isPattern` takes a Lua pattern. `string.find(v, p)` finds it anywhere,
   unless it starts with `^`. v4 takes a RegExp and prints
   `a string matching the RegExp <source>` (§14).

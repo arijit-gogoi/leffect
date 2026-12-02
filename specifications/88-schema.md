@@ -255,7 +255,9 @@ an effect that isn't an Exit. A container that gets an effect from a child
 continues with the next child when that effect finishes, in the same
 order. So a schema without such parts decodes without a fiber:
 `Effect.runSyncExit` returns an Exit argument unchanged (§8.2). v4 works
-the same way (`effectIsExit`).
+the same way (`effectIsExit`). `Effect.succeed`, `Effect.fail` and
+`Effect.die` return Exits, as in v4, so a getter or a default that returns
+one keeps the parse synchronous.
 
 A Lua error raised in a check, a getter, a declaration or a default
 becomes a Die with the error and its traceback, as in `Effect.sync` (§2).

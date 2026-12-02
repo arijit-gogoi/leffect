@@ -45,8 +45,8 @@ These getters are built on the five, as in v4:
   numbers, and `0b` and `0o` prefixes aren't.
 - `String()` turns a value into a string: a number gives its
   `leffect.format` text (`"12"`, `"1.5"`, `"NaN"`, `"Infinity"`,
-  `"1e+21"`), as JavaScript's `String(n)` does; a string is unchanged; any
-  other value gives `tostring(v)`.
+  `"1e+21"`), which is JavaScript's `String(n)` except at the extremes
+  (§91.4); a string is unchanged; any other value gives `tostring(v)`.
 - `trim()` removes the whitespace (`%s`) at both ends of a string.
   JavaScript's `trim` also removes Unicode spaces.
 

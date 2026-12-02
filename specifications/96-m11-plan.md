@@ -71,7 +71,12 @@ the issue's tree for the cases where §89 to §93 name the kinds.
   their texts; a struct's check after its fields; `disableChecks`.
 - `check` on a suspend raises. A length filter with an infinite bound
   raises.
+- A length filter on `Unknown`: a list by its key-scan length, and a
+  table with a hole, a record and a number fail it, the same on both
+  runtimes.
 - `isInt` on `2^53 - 1` and `2^53`, and on a Lua 5.4 float `2.0`.
+- The number text at the extremes: `isGreaterThan(1e20)` gives
+  `Expected a value greater than 1e+20` (v4: `100000000000000000000`).
 
 **Transformations** (§92)
 - Each getter kind, with `MISSING` seen as `none()` by the Optional

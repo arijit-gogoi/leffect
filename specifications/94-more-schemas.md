@@ -51,6 +51,9 @@ Also:
   `optional` for `optionalKey`. A Lua table accepts the same inputs for
   both (§90.7).
 
+A default written as `Effect.succeed(v)` is an Exit, so a decode or a
+`make` that uses it stays synchronous (§89.2).
+
 Under Node, with `D = Struct({ a = withDecodingDefaultKey(optionalKey(String),
 Effect.succeed("d")) })`:
 - `D` decodes `{}` to `{ a = "d" }` and `{ a = "x" }` to `{ a = "x" }`, and
