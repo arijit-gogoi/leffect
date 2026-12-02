@@ -6,7 +6,7 @@
 local getmetatable, ipairs, pairs, rawget, tonumber, tostring, type =
   getmetatable, ipairs, pairs, rawget, tonumber, tostring, type
 local floor, huge = math.floor, math.huge
-local format, byte, gsub = string.format, string.byte, string.gsub
+local format, byte, gsub, srep = string.format, string.byte, string.gsub, string.rep
 local concat, sort = table.concat, table.sort
 
 local TWO_53 = 9007199254740992
@@ -166,11 +166,25 @@ end
 
 local JSON_SKIP = { ["function"] = true, thread = true, userdata = true }
 
+--- A container's text from the texts of its parts. With a `gap`, each part
+--- is on its own line, indented one gap more than the container
+--- (specifications/83-spans.md §84.5).
+local function wrap(open, parts, close, gap, indent, inner)
+  if parts[1] == nil then
+    return open .. close
+  end
+  if gap == nil then
+    return open .. concat(parts, ",") .. close
+  end
+  return open .. "\n" .. inner .. concat(parts, ",\n" .. inner) .. "\n" .. indent .. close
+end
+
 local jsonValue
 
 --- The JSON text of `value`, or nil when JSON has no such value: a function,
---- a thread, a userdata, or a table already being printed.
-jsonValue = function(value, seen)
+--- a thread, a userdata, or a table already being printed. `gap` is nil, or
+--- the spaces of one level of indent; `indent` is the current indent.
+jsonValue = function(value, seen, gap, indent)
   local kind = type(value)
   if kind == "nil" then
     return "null"
@@ -195,13 +209,14 @@ jsonValue = function(value, seen)
   end
   seen[value] = true
   local out
+  local inner = gap and indent .. gap
   local n = jsonListLength(value)
   if n then
     local parts = {}
     for i = 1, n do
-      parts[i] = jsonValue(value[i], seen) or "null"
+      parts[i] = jsonValue(value[i], seen, gap, inner) or "null"
     end
-    out = "[" .. concat(parts, ",") .. "]"
+    out = wrap("[", parts, "]", gap, indent, inner)
   else
     local keys = {}
     for k in pairs(value) do
@@ -209,25 +224,38 @@ jsonValue = function(value, seen)
     end
     sort(keys, keyLess)
     local parts = {}
+    local colon = gap and ": " or ":"
     for _, k in ipairs(keys) do
-      local text = jsonValue(value[k], seen)
+      local text = jsonValue(value[k], seen, gap, inner)
       if text then
         local key = type(k) == "string" and k or formatValue(k, {})
-        parts[#parts + 1] = formatString(key) .. ":" .. text
+        parts[#parts + 1] = formatString(key) .. colon .. text
       end
     end
-    out = "{" .. concat(parts, ",") .. "}"
+    out = wrap("{", parts, "}", gap, indent, inner)
   end
   seen[value] = nil
   return out
 end
 
---- The JSON text of `value`, as `JSON.stringify` gives it; `null` where JSON
---- has no such value.
+--- The JSON text of `value`, as `JSON.stringify(value, null, space)` gives
+--- it; `null` where JSON has no such value. `space`, a number, indents by up
+--- to 10 spaces; without it, or below 1, the text is on one line.
 ---@param value any
+---@param space number?
 ---@return string
-local function json(value)
-  return jsonValue(value, {}) or "null"
+local function json(value, space)
+  local gap
+  if type(space) == "number" then
+    local width = floor(space)
+    if width > 10 then
+      width = 10
+    end
+    if width >= 1 then
+      gap = srep(" ", width)
+    end
+  end
+  return jsonValue(value, {}, gap, "") or "null"
 end
 
 return { format = formatAny, json = json, number = formatNumber, string = formatString }

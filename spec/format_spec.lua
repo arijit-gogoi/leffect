@@ -97,3 +97,54 @@ describe("format.json (specifications/76-loggers.md §77.3)", function()
     assert.are.equal("[1,null]", json(list))
   end)
 end)
+
+-- Expected texts come from Node's JSON.stringify(value, null, space).
+describe("format.json with an indent (specifications/83-spans.md §84.5)", function()
+  local json = fmt.json
+
+  it("puts each list item on its own line", function()
+    assert.are.equal('[\n  1,\n  "a"\n]', json({ 1, "a" }, 2))
+    assert.are.equal("[\n  1,\n  null\n]", json({ 1, nil, n = 2 }, 2))
+  end)
+
+  it("writes pairs as key, colon, space, value", function()
+    assert.are.equal('{\n  "a": 1,\n  "b": "x"\n}', json({ a = 1, b = "x" }, 2))
+  end)
+
+  it("indents nested containers one step more", function()
+    assert.are.equal(
+      '{\n  "a": [\n    1,\n    {\n      "b": 2\n    }\n  ],\n  "c": "d"\n}',
+      json({ a = { 1, { b = 2 } }, c = "d" }, 2)
+    )
+    assert.are.equal(
+      '{\n  "a": {\n    "b": {\n      "c": [\n        1\n      ]\n    }\n  }\n}',
+      json({ a = { b = { c = { 1 } } } }, 2)
+    )
+    assert.are.equal("[\n  []\n]", json({ {} }, 2))
+  end)
+
+  it("keeps empty containers on one line", function()
+    assert.are.equal("[]", json({}, 2))
+    assert.are.equal("[]", json({ n = 0 }, 2))
+    assert.are.equal("{}", json({ f = print }, 2))
+  end)
+
+  it("leaves values that aren't containers as they are", function()
+    assert.are.equal('"s"', json("s", 2))
+    assert.are.equal("5", json(5, 2))
+    assert.are.equal("null", json(nil, 2))
+  end)
+
+  it("lays out like JSON.stringify for other spaces", function()
+    assert.are.equal('{"a":1}', json({ a = 1 }, 0))
+    assert.are.equal('{\n  "a": [\n    1\n  ]\n}', json({ a = { 1 } }, 2.7))
+    assert.are.equal(
+      '{\n          "a": [\n                    1\n          ]\n}',
+      json({ a = { 1 } }, 12)
+    )
+  end)
+
+  it("gives M9's text without a space", function()
+    assert.are.equal('{"a":[1,{"b":2}]}', json({ a = { 1, { b = 2 } } }))
+  end)
+end)

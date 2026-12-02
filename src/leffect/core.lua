@@ -71,6 +71,14 @@
 ---@field annotateLogs fun(self: leffect.Effect, key: string|table<string, any>, value: any?): leffect.Effect
 ---@field withLogSpan fun(self: leffect.Effect, label: string): leffect.Effect
 ---@field withLogger fun(self: leffect.Effect, logger: leffect.Logger): leffect.Effect
+---@field withTracer fun(self: leffect.Effect, tracer: leffect.Tracer): leffect.Effect
+---@field withTracerEnabled fun(self: leffect.Effect, enabled: boolean): leffect.Effect
+---@field withTracerTiming fun(self: leffect.Effect, enabled: boolean): leffect.Effect
+---@field withSpan fun(self: leffect.Effect, name: string, options: leffect.SpanOptions?): leffect.Effect
+---@field withSpanScoped fun(self: leffect.Effect, name: string, options: leffect.SpanOptions?): leffect.Effect
+---@field withParentSpan fun(self: leffect.Effect, span: leffect.AnySpan): leffect.Effect
+---@field annotateSpans fun(self: leffect.Effect, key: string|table<string, any>, value: any?): leffect.Effect
+---@field linkSpans fun(self: leffect.Effect, span: leffect.AnySpans, attributes: table<string, any>?): leffect.Effect
 ---@field retry fun(self: leffect.Effect, policy: leffect.Schedule|leffect.Schedule.Options): leffect.Effect
 ---@field retryOrElse fun(self: leffect.Effect, policy: leffect.Schedule, orElse: function): leffect.Effect
 ---@field schedule fun(self: leffect.Effect, policy: leffect.Schedule): leffect.Effect

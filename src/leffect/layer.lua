@@ -27,6 +27,7 @@ local Context = require("leffect.context")
 local Deferred = require("leffect.deferred")
 local Effect = require("leffect.effect")
 local Scope = require("leffect.scope")
+local Tracer = require("leffect.tracer")
 local core = require("leffect.core")
 local runtime = require("leffect.runtime")
 
@@ -692,6 +693,89 @@ function Layer.fresh(self)
   end)
 end
 
+-- Spans (specifications/83-spans.md §84.2) -------------------------------------
+
+---@class leffect.Layer.SpanOptions : leffect.SpanOptions
+---@field onEnd (fun(span: leffect.Span, exit: leffect.Exit): leffect.Effect?)? Runs before the span ends.
+
+---@param span any
+---@param name string The public function, for the message.
+local function checkSpan(span, name)
+  if type(span) ~= "table" then
+    error(name .. ": expected a span, got " .. type(span), 3)
+  end
+end
+
+--- The effect that makes a layer's span: `makeSpanScoped`, then `onEnd` as a
+--- finalizer, so it runs first. Raises at level 3.
+local function scopedSpan(name, options, fname)
+  if type(name) ~= "string" then
+    error(fname .. ": the name must be a string, got " .. type(name), 3)
+  end
+  if options ~= nil and type(options) ~= "table" then
+    error(fname .. ": the options must be a table, got " .. type(options), 3)
+  end
+  local onEnd = options and options.onEnd
+  if onEnd ~= nil and type(onEnd) ~= "function" then
+    error(fname .. ": options.onEnd must be a function, got " .. type(onEnd), 3)
+  end
+  local made = Effect.makeSpanScoped(name, options)
+  if onEnd == nil then
+    return made
+  end
+  return core.flatMap(made, function(span)
+    return core.map(
+      Effect.addFinalizer(function(exit)
+        return onEnd(span, exit)
+      end),
+      function()
+        return span
+      end
+    )
+  end)
+end
+
+--- A layer that provides `span`, native or external, as the current span.
+---@param span leffect.AnySpan
+---@return leffect.Layer
+function Layer.parentSpan(span)
+  checkSpan(span, "Layer.parentSpan")
+  return Layer.succeedContext(Context.make(Tracer.ParentSpan, span))
+end
+
+--- A layer that provides a new span as the current span. The span ends when
+--- the layer's scope closes; `options.onEnd(span, exit)` runs just before.
+---@param name string
+---@param options leffect.Layer.SpanOptions?
+---@return leffect.Layer
+function Layer.span(name, options)
+  local made = scopedSpan(name, options, "Layer.span")
+  return Layer.effect(Tracer.ParentSpan, made)
+end
+
+--- Builds `self` with `span` as its current span.
+---@param self leffect.Layer
+---@param span leffect.AnySpan
+---@return leffect.Layer
+function Layer.withParentSpan(self, span)
+  checkLayer(self, "Layer.withParentSpan", 2)
+  checkSpan(span, "Layer.withParentSpan")
+  return Layer.provide(self, Layer.succeedContext(Context.make(Tracer.ParentSpan, span)))
+end
+
+--- Builds `self` inside a new span, which ends when the layer's scope closes.
+---@param self leffect.Layer
+---@param name string
+---@param options leffect.Layer.SpanOptions?
+---@return leffect.Layer
+function Layer.withSpan(self, name, options)
+  checkLayer(self, "Layer.withSpan", 2)
+  local made = scopedSpan(name, options, "Layer.withSpan")
+  return Layer.unwrap(core.map(made, function(span)
+    return Layer.withParentSpan(self, span)
+  end))
+end
+
 -- Building (§27.5) -----------------------------------------------------------
 
 --- The key of the MemoMap that built the current services (4.1.5's
@@ -779,5 +863,7 @@ methods.fresh = Layer.fresh
 methods.tap = Layer.tap
 methods.tapError = Layer.tapError
 methods.tapCause = Layer.tapCause
+methods.withSpan = Layer.withSpan
+methods.withParentSpan = Layer.withParentSpan
 
 return Layer

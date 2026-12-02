@@ -46,6 +46,7 @@ return {
   Scope = require("leffect.scope"),
   Semaphore = require("leffect.semaphore"),
   SynchronizedRef = require("leffect.synchronizedref"),
+  Tracer = require("leffect.tracer"),
   --- Runs an effect from an `Effect.gen` body; the same function the body
   --- gets as its argument.
   run = require("leffect.runtime").run,

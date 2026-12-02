@@ -690,3 +690,76 @@ describe("Layer.catchTag", function()
     assert.are.equal("Other", cause.reasons[1].error._tag)
   end)
 end)
+
+-- The Layer span functions (specifications/83-spans.md §84.2). Expected
+-- values come from v4 4.1.5 under Node (%TEMP%/v4scripts/trace.mjs).
+describe("Layer spans", function()
+  local Tracer = leffect.Tracer
+  local ext = Tracer.externalSpan({ spanId = "s1", traceId = "t1" })
+
+  it("parentSpan provides the span", function()
+    assert.are.equal(
+      ext,
+      Effect.runSync(Effect.provide(Effect.currentParentSpan, Layer.parentSpan(ext)))
+    )
+  end)
+
+  it("span provides a started span that ends when the scope closes", function()
+    local held
+    local status = Effect.runSync(Effect.provide(
+      Effect.currentSpan:map(function(span)
+        held = span
+        return span.status._tag
+      end),
+      Layer.span("L")
+    ))
+    assert.are.equal("Started", status)
+    assert.are.equal("L", held.name)
+    assert.are.equal("Ended", held.status._tag)
+    assert.is_true(held.status.exit._tag == "Success")
+  end)
+
+  it("span runs onEnd first, while the span is started", function()
+    local seen = {}
+    local layer = Layer.span("L", {
+      onEnd = function(span, exit)
+        return Effect.sync(function()
+          seen[#seen + 1] = span.name .. " " .. span.status._tag .. " " .. exit._tag
+        end)
+      end,
+    })
+    Effect.runSync(Effect.provide(Effect.void, layer))
+    assert.are.same({ "L Started Success" }, seen)
+  end)
+
+  it("withSpan builds the layer inside the span", function()
+    local svc = Layer.effect(K, Effect.currentSpan)
+    local span = Effect.runSync(Effect.provide(K, Layer.withSpan(svc, "LW")))
+    assert.are.equal("LW", span.name)
+    assert.are.equal("Ended", span.status._tag)
+  end)
+
+  it("withParentSpan builds the layer under the given span", function()
+    local svc = Layer.effect(K, Effect.currentParentSpan)
+    assert.are.equal(ext, Effect.runSync(Effect.provide(K, Layer.withParentSpan(svc, ext))))
+    local failing = Layer.effect(K, Effect.currentSpan)
+    local cause =
+      h.causeOf(Effect.runSyncExit(Effect.provide(K, Layer.withParentSpan(failing, ext))))
+    assert.are.equal("NoSuchElementError", cause.reasons[1].error._tag)
+  end)
+
+  it("checks its arguments", function()
+    assert.has_error(function()
+      ---@diagnostic disable-next-line: param-type-mismatch
+      Layer.span(1)
+    end, "Layer.span: the name must be a string, got number")
+    assert.has_error(function()
+      ---@diagnostic disable-next-line: assign-type-mismatch
+      Layer.span("L", { onEnd = 1 })
+    end, "Layer.span: options.onEnd must be a function, got number")
+    assert.has_error(function()
+      ---@diagnostic disable-next-line: param-type-mismatch
+      Layer.parentSpan(nil)
+    end, "Layer.parentSpan: expected a span, got nil")
+  end)
+end)

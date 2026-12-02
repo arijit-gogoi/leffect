@@ -15,6 +15,7 @@ local Option = require("leffect.option")
 local References = require("leffect.references")
 local Result = require("leffect.result")
 local Scope = require("leffect.scope")
+local Tracer = require("leffect.tracer")
 local core = require("leffect.core")
 local runtime = require("leffect.runtime")
 
@@ -1845,6 +1846,517 @@ function Effect.withLogger(self, logger)
   end)
 end
 
+-- Tracing (specifications/81-tracing.md §82, 83-spans.md §83) -----------------
+
+local ParentSpanKey, TracerKey = Tracer.ParentSpan, Tracer.Tracer
+local DisablePropagationKey = Tracer.DisablePropagation
+local CurrentTraceLevelKey, MinimumTraceLevelKey =
+  Tracer.CurrentTraceLevel, Tracer.MinimumTraceLevel
+local TracerEnabledKey, TimingKey = References.TracerEnabled, References.TracerTimingEnabled
+local SpanAnnotationsKey, SpanLinksKey =
+  References.TracerSpanAnnotations, References.TracerSpanLinks
+
+---@class leffect.SpanOptions
+---@field attributes table<string, any>? Set on the span after the annotations.
+---@field links leffect.SpanLink[]? Added after the links of the context.
+---@field parent leffect.AnySpan? The parent, whatever the context holds.
+---@field root boolean? No parent, unless `parent` is given.
+---@field annotations leffect.Context? Given to the tracer.
+---@field kind leffect.SpanKind? Default `"internal"`.
+---@field sampled boolean? Wins over the sampling rules.
+---@field level leffect.LogLevel.Severity? For sampling; default `CurrentTraceLevel`.
+
+--- The current span, native or external, or nil.
+---@param context leffect.Context
+---@return leffect.AnySpan?
+local function currentParent(context)
+  return Context.getOrElse(context, ParentSpanKey, noop)
+end
+
+--- The parent a new span gets from `span`: the first span up the chain whose
+--- annotations don't disable propagation (v4's `filterDisablePropagation`).
+---@param span leffect.AnySpan?
+---@return leffect.Option
+local function propagated(span)
+  while span ~= nil do
+    if not Context.get(span.annotations, DisablePropagationKey) then
+      return Option.some(span)
+    end
+    if span._tag ~= "Span" then
+      return Option.none()
+    end
+    local parent = span.parent
+    if parent._tag == "Some" then
+      span = parent.value
+    else
+      span = nil
+    end
+  end
+  return Option.none()
+end
+
+local noopMethods = {}
+function noopMethods.end_() end
+function noopMethods.attribute() end
+function noopMethods.event() end
+function noopMethods.addLinks() end
+
+local NoopSpanMT = { __index = noopMethods, __name = "leffect.NoopSpan" }
+
+--- The span made while propagation is disabled (§82.4): ended at time 0,
+--- never sampled; its methods do nothing.
+---@return leffect.Span
+local function noopSpan(name, parent, annotations)
+  return setmetatable({
+    _tag = "Span",
+    name = name,
+    parent = parent,
+    annotations = annotations,
+    spanId = "noop",
+    traceId = "noop",
+    sampled = false,
+    kind = "internal",
+    attributes = {},
+    links = {},
+    status = { _tag = "Ended", startTime = 0, endTime = 0, exit = core.exitVoid },
+  }, NoopSpanMT)
+end
+
+--- Makes a span on `fiber` (v4's `makeSpanUnsafe`, §82.2).
+---@param fiber leffect.FiberState
+---@param name string
+---@param options leffect.SpanOptions?
+---@return leffect.Span
+local function makeSpanUnsafe(fiber, name, options)
+  local context = fiber.context
+  local annotations = options and options.annotations
+  local disabled = not Context.get(context, TracerEnabledKey)
+    or (annotations ~= nil and Context.get(annotations, DisablePropagationKey))
+  local parent
+  if options ~= nil and options.parent ~= nil then
+    parent = Option.some(options.parent)
+  elseif options ~= nil and options.root then
+    parent = Option.none()
+  else
+    parent = propagated(currentParent(context))
+  end
+  if disabled then
+    return noopSpan(
+      name,
+      parent,
+      Context.add(annotations or Context.empty(), DisablePropagationKey, true)
+    )
+  end
+  local links = {}
+  for i, link in ipairs(Context.get(context, SpanLinksKey)) do
+    links[i] = link
+  end
+  if options ~= nil and options.links ~= nil then
+    for _, link in ipairs(options.links) do
+      links[#links + 1] = link
+    end
+  end
+  local startTime = 0
+  if Context.get(context, TimingKey) then
+    startTime = Context.get(context, ClockKey):currentTimeNanosUnsafe()
+  end
+  local sampled
+  if options ~= nil and options.sampled ~= nil then
+    sampled = options.sampled
+  elseif parent._tag == "Some" and parent.value.sampled == false then
+    sampled = false
+  else
+    local level = options and options.level or Context.get(context, CurrentTraceLevelKey)
+    sampled = ordinalOf(Context.get(context, MinimumTraceLevelKey), 0) <= ordinalOf(level, 0)
+  end
+  local span = Context.get(context, TracerKey).span({
+    name = name,
+    parent = parent,
+    annotations = annotations or Context.empty(),
+    links = links,
+    startTime = startTime,
+    kind = options and options.kind or "internal",
+    root = options ~= nil and options.root or false,
+    sampled = sampled,
+  })
+  for key, value in pairs(Context.get(context, SpanAnnotationsKey)) do
+    span:attribute(key, value)
+  end
+  if options ~= nil and options.attributes ~= nil then
+    for key, value in pairs(options.attributes) do
+      span:attribute(key, value)
+    end
+  end
+  return span
+end
+
+--- An effect that ends `span` with `exit`, unless it has ended (v4's
+--- `endSpan`, §82.5). `clock` and `timing` were read when it was made.
+local function endSpan(span, exit, clock, timing)
+  return core.sync(function()
+    if span.status._tag == "Ended" then
+      return
+    end
+    span:end_(timing and clock:currentTimeNanosUnsafe() or 0, exit)
+  end)
+end
+
+---@param name any
+---@param fname string The public function, for the message.
+local function checkName(name, fname)
+  if type(name) ~= "string" then
+    error(fname .. ": the name must be a string, got " .. type(name), 3)
+  end
+end
+
+---@param options any
+---@param fname string The public function, for the message.
+local function checkSpanOptions(options, fname)
+  if options == nil then
+    return
+  end
+  if type(options) ~= "table" then
+    error(fname .. ": the options must be a table, got " .. type(options), 3)
+  end
+  if options.level ~= nil then
+    ordinalOf(options.level, 4)
+  end
+end
+
+---@param span any
+---@param fname string The public function, for the message.
+local function checkSpan(span, fname)
+  if type(span) ~= "table" then
+    error(fname .. ": expected a span, got " .. type(span), 3)
+  end
+end
+
+---@param tracer any
+---@param fname string The public function, for the message.
+local function checkTracer(tracer, fname)
+  if type(tracer) ~= "table" or type(tracer.span) ~= "function" then
+    error(fname .. ": expected a table with a function span, got " .. type(tracer), 3)
+  end
+end
+
+---@param value any
+---@param fname string The public function, for the message.
+local function checkBoolean(value, fname)
+  if type(value) ~= "boolean" then
+    error(fname .. ": expected a boolean, got " .. type(value), 3)
+  end
+end
+
+local function provideParent(self, span)
+  return Effect.provideService(self, ParentSpanKey, span)
+end
+
+local function useSpanUnchecked(name, options, f)
+  return core.withFiber(function(fiber)
+    local span = makeSpanUnsafe(fiber, name, options)
+    local context = fiber.context
+    local clock, timing = Context.get(context, ClockKey), Context.get(context, TimingKey)
+    runtime.onExitUnsafe(fiber, function(exit)
+      return endSpan(span, exit, clock, timing)
+    end)
+    return f(span)
+  end)
+end
+
+local function makeSpanScopedUnchecked(name, options)
+  return Effect.uninterruptible(core.flatMap(Effect.scope, function(scope)
+    return core.withFiber(function(fiber)
+      local span = makeSpanUnsafe(fiber, name, options)
+      local context = fiber.context
+      local clock, timing = Context.get(context, ClockKey), Context.get(context, TimingKey)
+      return core.map(
+        Scope.addFinalizerExit(scope, function(exit)
+          return endSpan(span, exit, clock, timing)
+        end),
+        function()
+          return span
+        end
+      )
+    end)
+  end))
+end
+
+--- An effect that succeeds with the fiber's Tracer.
+Effect.tracer = core.withFiber(function(fiber)
+  return exitSucceed(Context.get(fiber.context, TracerKey))
+end)
+
+--- Runs `self` with `tracer` making its spans.
+---@param self leffect.Effect
+---@param tracer leffect.Tracer
+---@return leffect.Effect
+function Effect.withTracer(self, tracer)
+  checkTracer(tracer, "Effect.withTracer")
+  return Effect.provideService(self, TracerKey, tracer)
+end
+
+--- Runs `self` with tracing on or off. Off, every span is a noop span.
+---@param self leffect.Effect
+---@param enabled boolean
+---@return leffect.Effect
+function Effect.withTracerEnabled(self, enabled)
+  checkBoolean(enabled, "Effect.withTracerEnabled")
+  return Effect.provideService(self, TracerEnabledKey, enabled)
+end
+
+--- Runs `self` with span timing on or off. Off, span times are 0.
+---@param self leffect.Effect
+---@param enabled boolean
+---@return leffect.Effect
+function Effect.withTracerTiming(self, enabled)
+  checkBoolean(enabled, "Effect.withTracerTiming")
+  return Effect.provideService(self, TimingKey, enabled)
+end
+
+--- Succeeds with a new span, which it never ends.
+---@param name string
+---@param options leffect.SpanOptions?
+---@return leffect.Effect
+function Effect.makeSpan(name, options)
+  checkName(name, "Effect.makeSpan")
+  checkSpanOptions(options, "Effect.makeSpan")
+  return core.withFiber(function(fiber)
+    return exitSucceed(makeSpanUnsafe(fiber, name, options))
+  end)
+end
+
+--- Succeeds with a new span that ends when the current scope closes, with
+--- the scope's exit. Dies outside a scope.
+---@param name string
+---@param options leffect.SpanOptions?
+---@return leffect.Effect
+function Effect.makeSpanScoped(name, options)
+  checkName(name, "Effect.makeSpanScoped")
+  checkSpanOptions(options, "Effect.makeSpanScoped")
+  return makeSpanScopedUnchecked(name, options)
+end
+
+--- Makes a span, runs `f(span)`, and ends the span with the exit of `f`'s
+--- effect. The span doesn't become the current span. Also
+--- `useSpan(name, f)`.
+---@param name string
+---@param options leffect.SpanOptions|fun(span: leffect.Span): leffect.Effect
+---@param f (fun(span: leffect.Span): leffect.Effect)?
+---@return leffect.Effect
+function Effect.useSpan(name, options, f)
+  local spanOptions = options --[[@as leffect.SpanOptions?]]
+  local body = f
+  if type(options) == "function" then
+    spanOptions, body = nil, options
+  end
+  checkName(name, "Effect.useSpan")
+  checkSpanOptions(spanOptions, "Effect.useSpan")
+  if type(body) ~= "function" then
+    error("Effect.useSpan: expected a function, got " .. type(body), 2)
+  end
+  return useSpanUnchecked(name, spanOptions, body)
+end
+
+--- Runs `self` inside a new span, its current span, which ends with `self`'s
+--- exit.
+---@param self leffect.Effect
+---@param name string
+---@param options leffect.SpanOptions?
+---@return leffect.Effect
+function Effect.withSpan(self, name, options)
+  checkName(name, "Effect.withSpan")
+  checkSpanOptions(options, "Effect.withSpan")
+  return useSpanUnchecked(name, options, function(span)
+    return provideParent(self, span)
+  end)
+end
+
+--- Runs `self` inside a new span that ends when the current scope closes.
+---@param self leffect.Effect
+---@param name string
+---@param options leffect.SpanOptions?
+---@return leffect.Effect
+function Effect.withSpanScoped(self, name, options)
+  checkName(name, "Effect.withSpanScoped")
+  checkSpanOptions(options, "Effect.withSpanScoped")
+  return core.flatMap(makeSpanScopedUnchecked(name, options), function(span)
+    return provideParent(self, span)
+  end)
+end
+
+--- Runs `self` with `span`, native or external, as its current span.
+---@param self leffect.Effect
+---@param span leffect.AnySpan
+---@return leffect.Effect
+function Effect.withParentSpan(self, span)
+  checkSpan(span, "Effect.withParentSpan")
+  return provideParent(self, span)
+end
+
+--- Runs `self` with span annotations added: `key` set to `value`, or each
+--- pair of a record. Spans made inside get them as attributes. A nil value
+--- removes the key.
+---@param self leffect.Effect
+---@param key string|table<string, any>
+---@param value any
+---@return leffect.Effect
+function Effect.annotateSpans(self, key, value)
+  local entries = annotationEntries(key, value, "Effect.annotateSpans")
+  return Effect.updateService(self, SpanAnnotationsKey, function(current)
+    local updated = copy(current)
+    for _, entry in ipairs(entries) do
+      updated[entry[1]] = entry[2]
+    end
+    return updated
+  end)
+end
+
+--- Sets attributes on the current span, now: `key` to `value`, or each pair
+--- of a record. Does nothing without a current native span, or when it has
+--- ended. Succeeds with nil.
+---@param key string|table<string, any>
+---@param value any
+---@return leffect.Effect
+function Effect.annotateCurrentSpan(key, value)
+  local entries = annotationEntries(key, value, "Effect.annotateCurrentSpan")
+  return core.withFiber(function(fiber)
+    local span = currentParent(fiber.context)
+    if span ~= nil and span._tag == "Span" and span.status._tag ~= "Ended" then
+      ---@cast span leffect.Span
+      for _, entry in ipairs(entries) do
+        span:attribute(entry[1], entry[2])
+      end
+    end
+    return core.exitVoid
+  end)
+end
+
+--- Succeeds with the current native span, ended or not. Else fails with a
+--- `NoSuchElementError`.
+Effect.currentSpan = core.withFiber(function(fiber)
+  local span = currentParent(fiber.context)
+  if span ~= nil and span._tag == "Span" then
+    return exitSucceed(span)
+  end
+  return exitFailCause(Cause.fail(Cause.NoSuchElementError()))
+end)
+
+--- Succeeds with the current span, native or external. Else fails with a
+--- `NoSuchElementError`.
+Effect.currentParentSpan = core.withFiber(function(fiber)
+  local span = currentParent(fiber.context)
+  if span ~= nil then
+    return exitSucceed(span)
+  end
+  return exitFailCause(Cause.fail(Cause.NoSuchElementError("Effect.fromOption: Option.none")))
+end)
+
+--- Succeeds with the record of span annotations.
+Effect.spanAnnotations = core.withFiber(function(fiber)
+  return exitSucceed(Context.get(fiber.context, SpanAnnotationsKey))
+end)
+
+--- Succeeds with the list of span links.
+Effect.spanLinks = core.withFiber(function(fiber)
+  return exitSucceed(Context.get(fiber.context, SpanLinksKey))
+end)
+
+--- Runs `self` with links to `span`, or to each span of a list, added after
+--- the current links. Spans made inside get them. Each link has
+--- `attributes`, or `{}`.
+---@param self leffect.Effect
+---@param span leffect.AnySpans
+---@param attributes table<string, any>?
+---@return leffect.Effect
+function Effect.linkSpans(self, span, attributes)
+  if type(span) ~= "table" then
+    error("Effect.linkSpans: expected a span or a list of spans, got " .. type(span), 2)
+  end
+  local spans = span
+  if span._tag ~= nil then
+    spans = { span }
+  end
+  local shared = attributes or {}
+  local links = {}
+  for i, item in ipairs(spans) do
+    links[i] = { span = item, attributes = shared }
+  end
+  return Effect.updateService(self, SpanLinksKey, function(current)
+    local updated = {}
+    for i, link in ipairs(current) do
+      updated[i] = link
+    end
+    local count = #updated
+    for i, link in ipairs(links) do
+      updated[count + i] = link
+    end
+    return updated
+  end)
+end
+
+-- Effect.fn (specifications/83-spans.md §84.3) ----------------------------------
+
+--- The function `fn` returns. A bad body or pipeable raises at level 3, the
+--- caller of the public function.
+local function makeFn(fname, name, options, body, ...)
+  if type(body) ~= "function" then
+    error(fname .. ": the body must be a function, got " .. type(body), 3)
+  end
+  local pipeables = { n = select("#", ...), ... }
+  for i = 1, pipeables.n do
+    if type(pipeables[i]) ~= "function" then
+      error(fname .. ": each pipeable must be a function, got " .. type(pipeables[i]), 3)
+    end
+  end
+  return function(...)
+    local args = { n = select("#", ...), ... }
+    local result = core.gen(function(run)
+      return body(run, unpack(args, 1, args.n))
+    end)
+    for i = 1, pipeables.n do
+      result = pipeables[i](result, unpack(args, 1, args.n))
+    end
+    if name == nil or not core.isEffect(result) then
+      return result
+    end
+    return useSpanUnchecked(name, options, function(span)
+      return provideParent(result, span)
+    end)
+  end
+end
+
+--- A function that returns an effect, from a gen body `body(run, ...)`.
+--- `Effect.fn(name, options)` returns `function(body, ...)`, whose result
+--- runs each call inside a span named `name`. `Effect.fn(body, ...)` makes
+--- the same function without a span. The functions after `body` are
+--- pipeables, called as `p(effect, ...)` with the call's arguments.
+---@param first string|function
+---@param ... any
+---@return function
+function Effect.fn(first, ...)
+  if type(first) == "string" then
+    local options = ...
+    checkSpanOptions(options, "Effect.fn")
+    return function(body, ...)
+      local traced = makeFn("Effect.fn", first, options, body, ...)
+      return traced
+    end
+  elseif type(first) == "function" then
+    local untraced = makeFn("Effect.fn", nil, nil, first, ...)
+    return untraced
+  end
+  error("Effect.fn: expected a name or a function, got " .. type(first), 2)
+end
+
+--- `Effect.fn(body, ...)`: a function from a gen body, with no span.
+---@param body function
+---@param ... function
+---@return function
+function Effect.fnUntraced(body, ...)
+  local untraced = makeFn("Effect.fnUntraced", nil, nil, body, ...)
+  return untraced
+end
+
 local methods = core.methods
 methods.map = Effect.map
 methods.flatMap = Effect.flatMap
@@ -1893,5 +2405,13 @@ methods.timeoutOption = Effect.timeoutOption
 methods.annotateLogs = Effect.annotateLogs
 methods.withLogSpan = Effect.withLogSpan
 methods.withLogger = Effect.withLogger
+methods.withTracer = Effect.withTracer
+methods.withTracerEnabled = Effect.withTracerEnabled
+methods.withTracerTiming = Effect.withTracerTiming
+methods.withSpan = Effect.withSpan
+methods.withSpanScoped = Effect.withSpanScoped
+methods.withParentSpan = Effect.withParentSpan
+methods.annotateSpans = Effect.annotateSpans
+methods.linkSpans = Effect.linkSpans
 
 return Effect

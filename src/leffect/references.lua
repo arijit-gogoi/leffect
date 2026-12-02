@@ -1,8 +1,9 @@
---- References: the fiber-context values that logging reads
---- (specifications/74-logging.md §74.1), under v4's names and keys. Each is
---- changed for a region with `Effect.provideService`.
+--- References: the fiber-context values that logging and tracing read
+--- (specifications/74-logging.md §74.1, 81-tracing.md §81.1), under v4's
+--- names and keys. Each is changed for a region with `Effect.provideService`.
 
 local Context = require("leffect.context")
+local Tracer = require("leffect.tracer")
 
 local References = {}
 
@@ -33,5 +34,38 @@ References.CurrentLogSpans = Context.Reference("effect/References/CurrentLogSpan
     return {}
   end,
 })
+
+--- When false, every span is a noop span. Default true.
+References.TracerEnabled = Context.Reference("effect/References/TracerEnabled", {
+  defaultValue = function()
+    return true
+  end,
+})
+
+--- When false, span times are 0 and the clock is not read. Default true.
+References.TracerTimingEnabled = Context.Reference("effect/References/TracerTimingEnabled", {
+  defaultValue = function()
+    return true
+  end,
+})
+
+--- A record from string keys to the attributes every new span gets.
+References.TracerSpanAnnotations = Context.Reference("effect/References/TracerSpanAnnotations", {
+  defaultValue = function()
+    return {}
+  end,
+})
+
+--- A list of links every new span gets.
+References.TracerSpanLinks = Context.Reference("effect/References/TracerSpanLinks", {
+  defaultValue = function()
+    return {}
+  end,
+})
+
+-- The tracer References, the same keys as in Tracer, as v4's References.
+References.CurrentTraceLevel = Tracer.CurrentTraceLevel
+References.MinimumTraceLevel = Tracer.MinimumTraceLevel
+References.Tracer = Tracer.Tracer
 
 return References

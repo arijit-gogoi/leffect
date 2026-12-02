@@ -10,10 +10,12 @@
 --- (milliseconds since the Unix epoch).
 
 local Cause = require("leffect.cause")
+local Clock = require("leffect.clock")
 local Console = require("leffect.console")
 local Context = require("leffect.context")
 local Format = require("leffect.format")
 local References = require("leffect.references")
+local Tracer = require("leffect.tracer")
 local core = require("leffect.core")
 
 local error, getmetatable, ipairs, next, pairs, setmetatable, tostring, type =
@@ -154,10 +156,58 @@ Logger.defaultLogger = make(function(options)
   write(unpack(args, 1, count))
 end)
 
---- The loggers every log call reaches: a list with no duplicates.
+local function noSpan()
+  return nil
+end
+
+--- v4's `toStringUnknown`: a string as it is, a table as JSON with a
+--- two-space indent, any other value through the formatter.
+local function toStringUnknown(value)
+  local kind = type(value)
+  if kind == "string" then
+    return value
+  elseif kind == "table" then
+    return Format.json(value, 2)
+  end
+  return Format.format(value)
+end
+
+--- Turns each log call into an event on the current span
+--- (specifications/83-spans.md §84.1): the message text, the clock's
+--- nanoseconds, and the log annotations with `effect.fiberId`,
+--- `effect.logLevel` and `effect.cause`. Does nothing without a current
+--- native span, or when it has ended.
+Logger.tracerLogger = make(function(options)
+  local fiber = options.fiber
+  local context = fiber.context
+  local span = Context.getOrElse(context, Tracer.ParentSpan, noSpan)
+  if span == nil or span._tag ~= "Span" or span.status._tag == "Ended" then
+    return
+  end
+  local attributes = {}
+  for key, value in pairs(Context.get(context, References.CurrentLogAnnotations)) do
+    attributes[key] = value
+  end
+  attributes["effect.fiberId"] = fiber.id
+  attributes["effect.logLevel"] = upper(options.logLevel)
+  if not Cause.isEmpty(options.cause) then
+    attributes["effect.cause"] = Cause.pretty(options.cause)
+  end
+  local message, count = messageList(options)
+  local text
+  if count == 1 then
+    text = toStringUnknown(message[1])
+  else
+    text = toStringUnknown(message)
+  end
+  span:event(text, Context.get(context, Clock.Clock):currentTimeNanosUnsafe(), attributes)
+end)
+
+--- The loggers every log call reaches: a list with no duplicates. Default
+--- `{ defaultLogger, tracerLogger }`, as in v4.
 Logger.CurrentLoggers = Context.Reference("effect/Logger/CurrentLoggers", {
   defaultValue = function()
-    return { Logger.defaultLogger }
+    return { Logger.defaultLogger, Logger.tracerLogger }
   end,
 })
 
