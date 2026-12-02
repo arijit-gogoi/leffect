@@ -4,8 +4,8 @@ Part XI (M11) of the [Leffect specifications](README.md).
 
 ## 94. Below the cut line
 
-These items come last in the build (§97). The user can strike them
-(decision 157).
+These items come last in the build (§97). The user kept them all
+(decisions 140 and 157).
 
 ### 94.1 More checks
 

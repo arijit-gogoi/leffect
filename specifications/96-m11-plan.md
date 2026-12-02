@@ -132,8 +132,9 @@ checks on the targets of §96, and the rock smoke test.
 ## 98. M11 decisions taken on the user's behalf (2026-12-02)
 
 The user asked: "Design M11 Schema (unless it depends on one of the
-remaining Later?)". These choices were made here. They await the user's
-approval.
+remaining Later?)". These choices were made here. On 2026-12-02 the user
+approved them, keeping the whole scope: "1. do all 2 & 3. approve Build".
+Item 1 is decision 140; item 2 is decisions 144, 145 and 151.
 
 139. **Schema needs no Later module** (§88.1). Its six v4 modules use
     nothing from Stream, STM or the platform modules. Only the leaf
@@ -156,7 +157,8 @@ approval.
     getters, transformations, issue kinds, filters and runner names. The
     work is in the parser, the union candidates, `flip` and the
     formatter. §95 lists what is left out, the class family and JSON
-    Schema first. The user can strike items or move them to §95.
+    Schema first. The user kept every item, those below the cut line
+    included.
 141. **Four public modules, two internal** (§88.2). `Schema`,
     `SchemaIssue`, `SchemaGetter` and `SchemaTransformation` are
     exported. `SchemaAST` and `SchemaParser` are files whose functions
