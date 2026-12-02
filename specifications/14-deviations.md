@@ -82,6 +82,7 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Span names (M10) | Not checked | Must be a string, or the call raises | §14's argument checks (decision 130, §82.1). |
 | Stack frames (M10) | `captureStackTrace`, `CurrentStackFrame`, frames pushed by `withParentSpan` and `fn`; `Tracer.context` | Left out | They capture JavaScript stacks; `Tracer.context` needs a run-loop change (decision 134, §84.4). |
 | `Effect.fn`'s body (M10) | A generator function, or a function that returns an effect; `{ self }` for `this` | A gen body, `body(run, ...)` | A Lua function can't show whether it is a generator (decision 135, §84.3). |
+| tracerLogger's text (M10) | `toStringUnknown`: an Option or a Result prints the indented JSON of its `toJSON`; a missing value prints `undefined` | A table with `__tostring` gives the JSON string of its text, such as `"some(1)"`; nil gives `nil` | As decision 120 and the `some(undefined)` row (§84.1). |
 | Log values (M9) | `console.log` prints non-strings with `util.inspect` | `leffect.format` text | The same text on both runtimes (§76.2, decision 120). |
 | `Cause.pretty` (M9) | A plain object is named `Error`; every JavaScript falsy value is an unknown error; the JavaScript stack | A tagged table is named by its `_tag`; only nil and false are unknown errors; the Lua traceback | Tagged tables play the role of `Data.TaggedError` (§77.1, decision 121). |
 | Nil annotation (M9) | The key stays, with `undefined` | The key is removed | A Lua table can't hold nil (§75.2, decision 122). |

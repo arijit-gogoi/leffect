@@ -122,6 +122,12 @@ message list when there are zero or several:
   (§84.5);
 - any other value is its `leffect.format` text.
 
+Two cases differ from v4, as decision 120 and §66.4 already make Leffect's
+text differ. A table with `__tostring`, such as an Option, gives the JSON
+string of its text, `"some(1)"`, where v4 gives the indented JSON of its
+`toJSON`. A single nil message gives `nil`, where v4 gives `undefined`. §14
+has a row.
+
 Under Node, inside `withSpan("s")`:
 
 | Log call | Event name | Extra attributes |

@@ -134,8 +134,8 @@ checks on the targets of §85, and the rock smoke test.
 
 The user asked: "Design M10". These choices were made here. On 2026-12-02
 the user approved them, keeping the six additions of decision 136: "1. keep
-them 2. approve 3. approve build M10". Items 2 and 3 are decisions 133 and
-132.
+them 2. approve 3. approve build M10". Item 2 is decision 133, and item 3
+is decision 132.
 
 126. **M10 follows v4's tracing.** It has these parts:
     - the `Tracer` module: `make`, `externalSpan`, `nativeTracer`,
@@ -167,6 +167,8 @@ them 2. approve 3. approve build M10". Items 2 and 3 are decisions 133 and
 132. **tracerLogger's text matches v4's** (§84.1): a table is JSON with a
     two-space indent, as `toStringUnknown` gives it. For that,
     `format.json` gains an indent (§84.5). Tables keep §77.3's key order.
+    Two cases differ: a table with `__tostring` gives the JSON string of its
+    text, and a single nil gives `nil` (§84.1).
 133. **`CurrentLoggers` defaults to `{ defaultLogger, tracerLogger }`**, as
     in v4. This changes M9: the default in `logger.lua`, the table in
     §74.1, the bullet in §76.6, and §14's "Default loggers (M9)" row, which
