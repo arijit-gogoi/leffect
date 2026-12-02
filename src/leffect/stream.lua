@@ -21,6 +21,7 @@ local Duration = require("leffect.duration")
 local Effect = require("leffect.effect")
 local EffectExtra = require("leffect.effectextra")
 local Equal = require("leffect.equal")
+local Hash = require("leffect.hash")
 local Latch = require("leffect.latch")
 local Option = require("leffect.option")
 local PubSub = require("leffect.pubsub")
@@ -28,6 +29,7 @@ local Queue = require("leffect.queue")
 local Result = require("leffect.result")
 local Scope = require("leffect.scope")
 local Sink = require("leffect.sink")
+local Take = require("leffect.take")
 local Tracer = require("leffect.tracer")
 local core = require("leffect.core")
 local runtime = require("leffect.runtime")
@@ -61,6 +63,13 @@ local StreamMT = { __index = methods, __name = "leffect.Stream" }
 ---@class leffect.Stream.MapEffectOptions
 ---@field concurrency (number|"unbounded")? How many effects may run at once; default 1.
 ---@field unordered boolean? Emit each value as soon as it is ready (§104.2).
+
+---@class leffect.Stream.ThrottleOptions
+---@field cost function The cost of a chunk: a number, or for `throttleEffect` an effect of one.
+---@field units number Tokens added per `duration`.
+---@field duration leffect.Duration.Input
+---@field burst number? Extra capacity; default 0.
+---@field strategy ("shape"|"enforce")? Default "shape".
 
 ---@class leffect.Stream.MapBothOptions
 ---@field onElement fun(a: any, i: integer): any
@@ -170,9 +179,9 @@ local StreamMT = { __index = methods, __name = "leffect.Stream" }
 ---@field zipWith fun(self: leffect.Stream, ...: any): leffect.Stream
 ---@field zip fun(self: leffect.Stream, ...: any): leffect.Stream
 ---@field runIntoQueue fun(self: leffect.Stream, ...: any): leffect.Effect
----@field toQueue fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field toQueue fun(self: leffect.Stream, ...: any): leffect.Effect
 ---@field runIntoPubSub fun(self: leffect.Stream, ...: any): leffect.Effect
----@field toPubSub fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field toPubSub fun(self: leffect.Stream, ...: any): leffect.Effect
 ---@field repeat_ fun(self: leffect.Stream, ...: any): leffect.Stream
 ---@field forever fun(self: leffect.Stream, ...: any): leffect.Stream
 ---@field schedule fun(self: leffect.Stream, ...: any): leffect.Stream
@@ -180,6 +189,70 @@ local StreamMT = { __index = methods, __name = "leffect.Stream" }
 ---@field timeout fun(self: leffect.Stream, ...: any): leffect.Stream
 ---@field interruptWhen fun(self: leffect.Stream, ...: any): leffect.Stream
 ---@field haltWhen fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field toPubSubTake fun(self: leffect.Stream, ...: any): leffect.Effect
+---@field flattenTake fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field peel fun(self: leffect.Stream, ...: any): leffect.Effect
+---@field tapSink fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field drainFork fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field pipeThrough fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field intersperse fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field intersperseAffixes fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field takeWhileFilter fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field dropWhileFilter fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field mapAccumArray fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field mapAccumArrayEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field collect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field accumulate fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field slidingSize fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field sliding fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field split fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field groupAdjacentBy fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field changesWithEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field repeatElements fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field catchFilter fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field catchCauseIf fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field catchCauseFilter fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field tapErrorTag fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field tapDefect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field catchReason fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field catchReasons fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field unwrapReason fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field mergeResult fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field interleaveWith fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field interleave fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field combine fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field combineArray fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field crossWith fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field cross fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field zipWithArray fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field zipLeft fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field zipRight fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field zipFlatten fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field zipWithNext fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field zipWithPrevious fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field zipWithPreviousAndNext fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field zipLatest fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field zipLatestWith fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field race fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field bind fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field bindEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field bindTo fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field let fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field debounce fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field throttle fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field throttleEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field aggregateWithin fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field groupedWithin fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field aggregate fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field transduce fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field broadcastN fun(self: leffect.Stream, ...: any): leffect.Effect
+---@field broadcast fun(self: leffect.Stream, ...: any): leffect.Effect
+---@field partitionQueue fun(self: leffect.Stream, ...: any): leffect.Effect
+---@field partition fun(self: leffect.Stream, ...: any): leffect.Effect
+---@field partitionEffect fun(self: leffect.Stream, ...: any): leffect.Effect
+---@field share fun(self: leffect.Stream, ...: any): leffect.Effect
+---@field groupBy fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field groupByKey fun(self: leffect.Stream, ...: any): leffect.Stream
 
 --- The default chunk size of `range` and `fromIteratorSucceed` (Channel.ts
 --- 473).
@@ -3440,6 +3513,2240 @@ function Stream.haltWhen(stream, effect)
   end))
 end
 
+--- Runs a sink on a stream's pull, with the stream's failures hidden from
+--- the sink as defects and restored after it (§100.3).
+---@param sink leffect.Sink
+---@param upstream leffect.Effect
+---@param scope leffect.Scope
+---@return leffect.Effect
+local function runSink(sink, upstream, scope)
+  return Channel.restoreUpstreamFailure(
+    sink.transform(Channel.upstreamFailureToDefect(upstream), scope)
+  )
+end
+
+-- Group A: more sources and runners (§107.1) ----------------------------------
+
+--- Runs the effect, emits its list as `fromIterable` does, and runs it again,
+--- forever. An effect that fails with Done ends the stream (Stream.ts 1075).
+---@param effect leffect.Effect
+---@return leffect.Stream
+function Stream.fromIterableEffectRepeat(effect)
+  checkEffect(effect, "Stream.fromIterableEffectRepeat")
+  return Stream.flatMap(Stream.fromEffectRepeat(effect), function(list)
+    return Stream.fromIterable(list)
+  end)
+end
+
+--- Runs `effect` when the stream is built and emits its value at once. Each
+--- later pull steps the schedule with the previous value, sleeps, and runs
+--- `effect` with the step's metadata as `Schedule.CurrentMetadata`
+--- (Stream.ts 498).
+---@param effect leffect.Effect
+---@param schedule leffect.Schedule
+---@return leffect.Stream
+function Stream.fromEffectSchedule(effect, schedule)
+  checkEffect(effect, "Stream.fromEffectSchedule")
+  if not getSchedule().isSchedule(schedule) then
+    error("Stream.fromEffectSchedule: expected a Schedule, got " .. describe(schedule), 2)
+  end
+  local CurrentMetadata = getSchedule().CurrentMetadata
+  return Stream.fromPull(flatMap(getSchedule().toStepWithMetadata(schedule), function(step)
+    local first = Effect.provideService(effect, CurrentMetadata, CurrentMetadata.defaultValue())
+    return map(first, function(value)
+      local s, initial = value, true
+      local pull = map(
+        flatMap(
+          suspend(function()
+            return step(s)
+          end),
+          function(meta)
+            return Effect.provideService(effect, CurrentMetadata, meta)
+          end
+        ),
+        function(nextValue)
+          s = nextValue
+          return singleton(nextValue)
+        end
+      )
+      return suspend(function()
+        if initial then
+          initial = false
+          return exitSucceed(singleton(s))
+        end
+        return pull
+      end)
+    end)
+  end))
+end
+
+---@param options any
+---@param name string
+---@return leffect.Effect An effect of a PubSub, shut down with the scope.
+local function makePubSub(options, name)
+  local capacity, strategy = bufferOptions(options, name)
+  local make
+  if capacity == "unbounded" then
+    make = PubSub.unbounded({ replay = options.replay })
+  else
+    local hubOptions = { capacity = capacity, replay = options.replay }
+    if strategy == "dropping" then
+      make = PubSub.dropping(hubOptions)
+    elseif strategy == "sliding" then
+      make = PubSub.sliding(hubOptions)
+    else
+      make = PubSub.bounded(hubOptions)
+    end
+  end
+  return Effect.acquireRelease(make, PubSub.shutdown)
+end
+
+--- An effect that needs a Scope: makes a PubSub of takes, and forks a fiber
+--- that publishes each chunk as one take, then ends the PubSub with the
+--- stream's exit (Stream.ts 21029).
+---@param stream leffect.Stream
+---@param options { capacity: number|"unbounded", strategy: string?, replay: integer? }
+---@return leffect.Effect
+function Stream.toPubSubTake(stream, options)
+  checkStream(stream, "Stream.toPubSubTake")
+  local channel = stream.channel
+  return flatMap(makePubSub(options, "Stream.toPubSubTake"), function(pubsub)
+    local publish = Channel.runForEach(channel, function(chunk)
+      return PubSub.publish(pubsub, chunk)
+    end)
+    local run = core.onExit(publish, function(exit)
+      return PubSub.finish(pubsub, exit)
+    end)
+    return map(Effect.forkScoped(run), function()
+      return pubsub
+    end)
+  end)
+end
+
+---@param effect leffect.Effect An effect of a take.
+---@return leffect.Channel
+local function fromEffectTake(effect)
+  return Channel.fromPull(exitSucceed(flatMap(effect, Take.toPull)))
+end
+
+--- Subscribes at the first pull and emits the takes: a chunk is emitted, a
+--- success ends the stream, a failure fails it (Stream.ts 1259).
+---@param pubsub leffect.PubSub
+---@return leffect.Stream
+function Stream.fromPubSubTake(pubsub)
+  if not PubSub.isPubSub(pubsub) then
+    error("Stream.fromPubSubTake: expected a PubSub, got " .. describe(pubsub), 2)
+  end
+  return fromChannel(Channel.unwrap(map(PubSub.subscribe(pubsub), function(subscription)
+    return fromEffectTake(PubSub.take(subscription))
+  end)))
+end
+
+--- Reads a stream of takes: a chunk is emitted, a success ends the stream, a
+--- failure fails it (Stream.ts 3913).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.flattenTake(stream)
+  checkStream(stream, "Stream.flattenTake")
+  return fromChannel(Channel.mapEffectSequential(Channel.flattenArray(stream.channel), Take.toPull))
+end
+
+--- An effect that needs a Scope: runs the sink on the start of the stream
+--- and succeeds with `{ value, rest }`: the sink's value, and a stream that
+--- goes on from the same pull, after the sink's leftover (Stream.ts 7266).
+---@param stream leffect.Stream
+---@param sink leffect.Sink
+---@return leffect.Effect
+function Stream.peel(stream, sink)
+  checkStream(stream, "Stream.peel")
+  if not Sink.isSink(sink) then
+    error("Stream.peel: expected a sink, got " .. describe(sink), 2)
+  end
+  return flatMap(Channel.toPull(stream.channel), function(originalPull)
+    local cause
+    local pull = core.catchCause(originalPull, function(c)
+      cause = c
+      return exitFailCause(c)
+    end)
+    local ended = Effect.scopedWith(function(scope)
+      return runSink(sink, pull, scope)
+    end)
+    return map(ended, function(e)
+      local rest = Stream.empty
+      if not cause then
+        rest = Stream.fromPull(exitSucceed(originalPull))
+      end
+      if e[2] then
+        rest = Stream.concat(fromArray(e[2], "Stream.peel"), rest)
+      end
+      return { e[1], rest }
+    end)
+  end)
+end
+
+-- Group B: more operators (§107.2) --------------------------------------------
+
+--- Hands each chunk to the sink, which runs on a fiber, and emits the chunk
+--- once the sink took it. At the end, waits for the sink. The sink's failure
+--- fails the stream (Stream.ts 2717).
+---@param stream leffect.Stream
+---@param sink leffect.Sink
+---@return leffect.Stream
+function Stream.tapSink(stream, sink)
+  checkStream(stream, "Stream.tapSink")
+  if not Sink.isSink(sink) then
+    error("Stream.tapSink: expected a sink, got " .. describe(sink), 2)
+  end
+  return Stream.transformPullBracket(stream, function(pull, _, scope)
+    local upstreamLatch = Latch.makeUnsafe(false)
+    local sinkLatch = Latch.makeUnsafe(false)
+    local chunk
+    local causeSink
+    local sinkDone, streamDone = false, false
+    local sinkUpstream = Latch.whenOpen(
+      upstreamLatch,
+      suspend(function()
+        if chunk then
+          local arr = chunk
+          chunk = nil
+          if not streamDone then
+            Latch.closeUnsafe(upstreamLatch)
+          end
+          return Effect.as(Latch.open(sinkLatch), arr)
+        end
+        return Cause.done()
+      end)
+    )
+    local runningSink = core.onExit(
+      suspend(function()
+        return sink.transform(sinkUpstream, scope)
+      end),
+      function(exit)
+        sinkDone = true
+        if exit._tag == "Failure" then
+          causeSink = exit.cause
+        end
+        return Latch.open(sinkLatch)
+      end
+    )
+    local pullAndOffer = Channel.catchDone(
+      flatMap(pull, function(next)
+        if causeSink then
+          return exitFailCause(causeSink)
+        elseif sinkDone then
+          return exitSucceed(next)
+        end
+        chunk = next
+        Latch.closeUnsafe(sinkLatch)
+        Latch.openUnsafe(upstreamLatch)
+        return Effect.as(Latch.await(sinkLatch), next)
+      end),
+      function()
+        if causeSink then
+          return exitFailCause(causeSink)
+        elseif sinkDone then
+          return Cause.done()
+        end
+        streamDone = true
+        Latch.closeUnsafe(sinkLatch)
+        Latch.openUnsafe(upstreamLatch)
+        return flatMap(Latch.await(sinkLatch), function()
+          if causeSink then
+            return exitFailCause(causeSink)
+          end
+          return Cause.done()
+        end)
+      end
+    )
+    return map(Effect.forkIn(runningSink, scope), function()
+      return suspend(function()
+        if causeSink then
+          return exitFailCause(causeSink)
+        elseif sinkDone then
+          return pull
+        end
+        return pullAndOffer
+      end)
+    end)
+  end)
+end
+
+--- Emits `stream`, while `that` runs on a fiber and its elements are dropped
+--- (Stream.ts 3206).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@return leffect.Stream
+function Stream.drainFork(stream, that)
+  checkStream(stream, "Stream.drainFork")
+  checkStream(that, "Stream.drainFork")
+  return Stream.mergeEffect(stream, Stream.runDrain(that))
+end
+
+--- Runs the sink on the stream and emits only its leftover, as one chunk
+--- (Stream.ts 16521).
+---@param stream leffect.Stream
+---@param sink leffect.Sink
+---@return leffect.Stream
+function Stream.pipeThrough(stream, sink)
+  checkStream(stream, "Stream.pipeThrough")
+  if not Sink.isSink(sink) then
+    error("Stream.pipeThrough: expected a sink, got " .. describe(sink), 2)
+  end
+  local piped = Channel.pipeToOrFail(stream.channel, Sink._toChannel(sink))
+  return fromChannel(Channel.concatWith(piped, function(e)
+    if e[2] then
+      return Channel.succeed(e[2])
+    end
+    return Channel.empty
+  end))
+end
+
+--- Puts `separator` between adjacent elements, across chunks too (Stream.ts
+--- 17022).
+---@param stream leffect.Stream
+---@param separator any
+---@return leffect.Stream
+function Stream.intersperse(stream, separator)
+  checkStream(stream, "Stream.intersperse")
+  return Stream.mapArray(stream, function(chunk, i)
+    local out, k = {}, 0
+    if i > 1 then
+      k = 1
+      out[1] = separator
+    end
+    for j = 1, chunk.n do
+      k = k + 1
+      out[k] = chunk[j]
+      if j < chunk.n then
+        k = k + 1
+        out[k] = separator
+      end
+    end
+    out.n = k
+    return out
+  end)
+end
+
+--- Emits `options.start`, the elements with `options.middle` between them,
+--- then `options.end_` (Stream.ts 17109).
+---@param stream leffect.Stream
+---@param options { start: any, middle: any, end_: any }
+---@return leffect.Stream
+function Stream.intersperseAffixes(stream, options)
+  checkStream(stream, "Stream.intersperseAffixes")
+  if type(options) ~= "table" then
+    error("Stream.intersperseAffixes: expected an options table, got " .. describe(options), 2)
+  end
+  return Stream.succeed(options.start)
+    :concat(Stream.intersperse(stream, options.middle))
+    :concat(Stream.succeed(options.end_))
+end
+
+--- Emits the success values of `filter(a)` until the first failure
+--- (Stream.ts 11597).
+---@param stream leffect.Stream
+---@param filter fun(a: any): leffect.Result
+---@return leffect.Stream
+function Stream.takeWhileFilter(stream, filter)
+  checkStream(stream, "Stream.takeWhileFilter")
+  checkFunction(filter, "Stream.takeWhileFilter")
+  return Stream.transformPull(stream, function(pull)
+    return core.sync(function()
+      local ended = false
+      local pump
+      pump = flatMap(
+        suspend(function()
+          if ended then
+            return Cause.done()
+          end
+          return pull
+        end),
+        function(chunk)
+          local out, k = {}, 0
+          for j = 1, chunk.n do
+            local result = filter(chunk[j])
+            if result._tag == "Failure" then
+              ended = true
+              break
+            end
+            k = k + 1
+            out[k] = result.success
+          end
+          if k > 0 then
+            out.n = k
+            return exitSucceed(out)
+          elseif ended then
+            return Cause.done()
+          end
+          return pump
+        end
+      )
+      return pump
+    end)
+  end)
+end
+
+--- Drops elements while `filter(a)` succeeds, then emits the rest unchanged
+--- (Stream.ts 12176).
+---@param stream leffect.Stream
+---@param filter fun(a: any): leffect.Result
+---@return leffect.Stream
+function Stream.dropWhileFilter(stream, filter)
+  checkStream(stream, "Stream.dropWhileFilter")
+  checkFunction(filter, "Stream.dropWhileFilter")
+  return dropWhile(stream, function(a)
+    return filter(a)._tag == "Success"
+  end)
+end
+
+---@param values table A list from the caller.
+---@return table The values of `mapAccum`'s channel: one chunk, or none.
+local function oneChunk(values)
+  local chunk, n = asChunk(values)
+  if n == 0 then
+    return NO_VALUES
+  end
+  return { chunk, n = 1 }
+end
+
+--- `mapAccum` on whole chunks: `f(state, chunk)` returns `{ state2, values }`
+--- (Stream.ts 13481).
+---@param stream leffect.Stream
+---@param initial fun(): any
+---@param f fun(state: any, chunk: table): table
+---@param options { onHalt: (fun(state: any): table)? }?
+---@return leffect.Stream
+function Stream.mapAccumArray(stream, initial, f, options)
+  checkStream(stream, "Stream.mapAccumArray")
+  checkFunction(initial, "Stream.mapAccumArray")
+  checkFunction(f, "Stream.mapAccumArray")
+  checkOptions(options, "Stream.mapAccumArray")
+  return fromChannel(Channel.mapAccum(stream.channel, initial, function(state, chunk)
+    local pair = f(state, chunk)
+    return { pair[1], oneChunk(pair[2]) }
+  end, chunkOnHalt(options and options.onHalt)))
+end
+
+--- `mapAccumArray` with an effectful `f` (Stream.ts 13789).
+---@param stream leffect.Stream
+---@param initial fun(): any
+---@param f fun(state: any, chunk: table): leffect.Effect
+---@param options { onHalt: (fun(state: any): table)? }?
+---@return leffect.Stream
+function Stream.mapAccumArrayEffect(stream, initial, f, options)
+  checkStream(stream, "Stream.mapAccumArrayEffect")
+  checkFunction(initial, "Stream.mapAccumArrayEffect")
+  checkFunction(f, "Stream.mapAccumArrayEffect")
+  checkOptions(options, "Stream.mapAccumArrayEffect")
+  return fromChannel(Channel.mapAccum(stream.channel, initial, function(state, chunk)
+    return map(f(state, chunk), function(pair)
+      return { pair[1], oneChunk(pair[2]) }
+    end)
+  end, chunkOnHalt(options and options.onHalt)))
+end
+
+--- Runs the stream to its end and emits one element, the list of all its
+--- elements (Stream.ts 16612).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.collect(stream)
+  checkStream(stream, "Stream.collect")
+  return Stream.fromEffect(Stream.runCollect(stream))
+end
+
+--- For each chunk, emits a new list of every element so far (Stream.ts
+--- 16639).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.accumulate(stream)
+  checkStream(stream, "Stream.accumulate")
+  return Stream.mapAccumArray(stream, emptyList, function(acc, chunk)
+    local combined = { n = acc.n + chunk.n }
+    for i = 1, acc.n do
+      combined[i] = acc[i]
+    end
+    for i = 1, chunk.n do
+      combined[acc.n + i] = chunk[i]
+    end
+    return { combined, { combined, n = 1 } }
+  end)
+end
+
+--- Windows of `size` elements whose starts are `step` apart (Stream.ts
+--- 12735). A last partial window is emitted only if no window was, or if
+--- more than `size - step` elements remain.
+---@param stream leffect.Stream
+---@param size number
+---@param step number
+---@return leffect.Stream
+function Stream.slidingSize(stream, size, step)
+  checkStream(stream, "Stream.slidingSize")
+  local windowSize = normalizeNonEmpty(size)
+  local stepSize = normalizeNonEmpty(step)
+  return Stream.transformPull(stream, function(upstream)
+    return core.sync(function()
+      local halted
+      local list, first, last = {}, 1, 0
+      local emitted, skip = false, 0
+      local function length()
+        return last - first + 1
+      end
+      local function drop(count)
+        for _ = 1, math.min(count, length()) do
+          list[first] = nil
+          first = first + 1
+        end
+      end
+      local function window(count)
+        local out = { n = count }
+        for i = 1, count do
+          out[i] = list[first + i - 1]
+        end
+        return out
+      end
+      local pull
+      pull = EffectExtra.matchCauseEffect(upstream, function(chunk)
+        for i = 1, chunk.n do
+          last = last + 1
+          list[last] = chunk[i]
+        end
+        if skip > 0 then
+          local len = length()
+          drop(skip)
+          skip = math.max(0, skip - len)
+        end
+        if length() < windowSize then
+          return pull
+        end
+        emitted = true
+        local windows, k = {}, 0
+        while length() >= windowSize do
+          k = k + 1
+          windows[k] = window(windowSize)
+          local len = length()
+          drop(stepSize)
+          skip = math.max(0, stepSize - len)
+        end
+        windows.n = k
+        return exitSucceed(windows)
+      end, function(cause)
+        local len = length()
+        if len == 0 or (emitted and len <= windowSize - stepSize) then
+          return exitFailCause(cause)
+        end
+        halted = cause
+        local out = window(len)
+        drop(len)
+        return exitSucceed({ out, n = 1 })
+      end)
+      return suspend(function()
+        if halted then
+          return exitFailCause(halted)
+        end
+        return pull
+      end)
+    end)
+  end)
+end
+
+--- Windows of `n` adjacent elements, moving by one (Stream.ts 12644).
+---@param stream leffect.Stream
+---@param n number
+---@return leffect.Stream
+function Stream.sliding(stream, n)
+  checkStream(stream, "Stream.sliding")
+  return Stream.slidingSize(stream, n, 1)
+end
+
+--- Splits into non-empty lists at the elements for which `predicate(a)` is
+--- true, which are dropped (Stream.ts 12871).
+---@param stream leffect.Stream
+---@param predicate fun(a: any): boolean
+---@return leffect.Stream
+function Stream.split(stream, predicate)
+  checkStream(stream, "Stream.split")
+  checkFunction(predicate, "Stream.split")
+  return Stream.mapAccumArray(stream, emptyList, function(acc, chunk)
+    local out, k = {}, 0
+    for i = 1, chunk.n do
+      if predicate(chunk[i]) then
+        if acc.n > 0 then
+          k = k + 1
+          out[k] = acc
+          acc = { n = 0 }
+        end
+      else
+        local m = acc.n + 1
+        acc[m] = chunk[i]
+        acc.n = m
+      end
+    end
+    out.n = k
+    return { acc, out }
+  end, {
+    onHalt = function(acc)
+      if acc.n > 0 then
+        return { acc, n = 1 }
+      end
+      return NO_VALUES
+    end,
+  })
+end
+
+--- Emits `{ key, list }` for each run of adjacent elements whose keys `f(a)`
+--- are `Equal.equals` (Stream.ts 15210).
+---@param stream leffect.Stream
+---@param f fun(a: any): any
+---@return leffect.Stream
+function Stream.groupAdjacentBy(stream, f)
+  checkStream(stream, "Stream.groupAdjacentBy")
+  checkFunction(f, "Stream.groupAdjacentBy")
+  return Stream.transformPull(stream, function(pull)
+    return core.sync(function()
+      local currentKey, group
+      local toEmit, count = {}, 0
+      local loop
+      loop = flatMap(pull, function(chunk)
+        for i = 1, chunk.n do
+          local item = chunk[i]
+          local key = f(item)
+          if group == nil then
+            currentKey, group = key, { item, n = 1 }
+          elseif Equal.equals(key, currentKey) then
+            local m = group.n + 1
+            group[m] = item
+            group.n = m
+          else
+            count = count + 1
+            toEmit[count] = { currentKey, group }
+            currentKey, group = key, { item, n = 1 }
+          end
+        end
+        if count > 0 then
+          local out = toEmit
+          out.n = count
+          toEmit, count = {}, 0
+          return exitSucceed(out)
+        end
+        return loop
+      end)
+      local halted
+      return core.catchCause(
+        suspend(function()
+          if halted then
+            return exitFailCause(halted)
+          end
+          return loop
+        end),
+        function(cause)
+          halted = cause
+          if group == nil then
+            return exitFailCause(cause)
+          end
+          local out = { { currentKey, group }, n = 1 }
+          group = nil
+          return exitSucceed(out)
+        end
+      )
+    end)
+  end)
+end
+
+--- `changesWith` with an effectful `f(next, last)` (Stream.ts 16800).
+---@param stream leffect.Stream
+---@param f fun(next: any, last: any): leffect.Effect
+---@return leffect.Stream
+function Stream.changesWithEffect(stream, f)
+  checkStream(stream, "Stream.changesWithEffect")
+  checkFunction(f, "Stream.changesWithEffect")
+  return Stream.transformPull(stream, function(pull)
+    return core.sync(function()
+      local first, last = true, nil
+      local function loop(chunk)
+        local out, k, start = {}, 0, 1
+        if first then
+          first = false
+          last = chunk[1]
+          start, k = 2, 1
+          out[1] = last
+        end
+        local function step(j)
+          if j > chunk.n then
+            if k == 0 then
+              return flatMap(pull, loop)
+            end
+            out.n = k
+            return exitSucceed(out)
+          end
+          local a = chunk[j]
+          return flatMap(f(a, last), function(same)
+            if not same then
+              last = a
+              k = k + 1
+              out[k] = a
+            end
+            return step(j + 1)
+          end)
+        end
+        return step(start)
+      end
+      return flatMap(pull, loop)
+    end)
+  end)
+end
+
+--- Emits each element at once, then again after each delay of a fresh
+--- schedule for that element; then pulls the next element (Stream.ts 3710).
+---@param stream leffect.Stream
+---@param schedule leffect.Schedule
+---@return leffect.Stream
+function Stream.repeatElements(stream, schedule)
+  checkStream(stream, "Stream.repeatElements")
+  if not getSchedule().isSchedule(schedule) then
+    error("Stream.repeatElements: expected a Schedule, got " .. describe(schedule), 2)
+  end
+  local elements = Channel.flattenArray(stream.channel)
+  return fromChannel(Channel.fromTransform(function(upstream, scope)
+    return map(elements.transform(upstream, scope), function(pullElement)
+      local pullRepeat
+      local pull
+      pull = flatMap(pullElement, function(element)
+        local chunk = singleton(element)
+        return map(getSchedule().toStepWithSleep(schedule), function(step)
+          pullRepeat = Channel.catchDone(Effect.as(step(element), chunk), function()
+            pullRepeat = nil
+            return pull
+          end)
+          return chunk
+        end)
+      end)
+      return suspend(function()
+        return pullRepeat or pull
+      end)
+    end)
+  end))
+end
+
+-- Group C: more error handling (§107.3) ---------------------------------------
+
+---@param value any
+---@param tag string
+---@return boolean
+local function isTagged(value, tag)
+  return type(value) == "table" and value._tag == tag
+end
+
+--- On an error, when `filter(e)` succeeds, goes on with `f(value)`'s stream;
+--- else with `orElse` of the filter's failure value, or fails with it
+--- (Channel.ts 6932).
+---@param stream leffect.Stream
+---@param filter fun(e: any): leffect.Result
+---@param f fun(value: any): leffect.Stream
+---@param orElse (fun(failure: any): leffect.Stream)?
+---@return leffect.Stream
+function Stream.catchFilter(stream, filter, f, orElse)
+  checkStream(stream, "Stream.catchFilter")
+  checkFunction(filter, "Stream.catchFilter")
+  checkFunction(f, "Stream.catchFilter")
+  if orElse ~= nil then
+    checkFunction(orElse, "Stream.catchFilter")
+  end
+  return Stream.catchAll(stream, function(e)
+    local result = filter(e)
+    if result._tag == "Failure" then
+      if orElse then
+        return orElse(result.failure)
+      end
+      return Stream.fail(result.failure)
+    end
+    return f(result.success)
+  end)
+end
+
+--- `catchCause` when `predicate(cause)` is true (Stream.ts 9896).
+---@param stream leffect.Stream
+---@param predicate fun(cause: leffect.Cause): boolean
+---@param f fun(cause: leffect.Cause): leffect.Stream
+---@return leffect.Stream
+function Stream.catchCauseIf(stream, predicate, f)
+  checkStream(stream, "Stream.catchCauseIf")
+  checkFunction(predicate, "Stream.catchCauseIf")
+  checkFunction(f, "Stream.catchCauseIf")
+  return Stream.catchCause(stream, function(cause)
+    if predicate(cause) then
+      return f(cause)
+    end
+    return Stream.failCause(cause)
+  end)
+end
+
+--- `catchCause` when `filter(cause)` succeeds: `f(value, cause)` (Stream.ts
+--- 10001).
+---@param stream leffect.Stream
+---@param filter fun(cause: leffect.Cause): leffect.Result
+---@param f fun(value: any, cause: leffect.Cause): leffect.Stream
+---@return leffect.Stream
+function Stream.catchCauseFilter(stream, filter, f)
+  checkStream(stream, "Stream.catchCauseFilter")
+  checkFunction(filter, "Stream.catchCauseFilter")
+  checkFunction(f, "Stream.catchCauseFilter")
+  return Stream.catchCause(stream, function(cause)
+    local result = filter(cause)
+    if result._tag == "Failure" then
+      return Stream.failCause(result.failure)
+    end
+    return f(result.success, cause)
+  end)
+end
+
+--- `tapError` for errors whose `_tag` is `tag`, or one of a list (Stream.ts
+--- 8076).
+---@param stream leffect.Stream
+---@param tag string|string[]
+---@param f fun(e: table): leffect.Effect
+---@return leffect.Stream
+function Stream.tapErrorTag(stream, tag, f)
+  checkStream(stream, "Stream.tapErrorTag")
+  checkFunction(f, "Stream.tapErrorTag")
+  return Stream.tapError(stream, function(e)
+    if type(e) == "table" and e._tag ~= nil then
+      if type(tag) == "table" then
+        for i = 1, #tag do
+          if tag[i] == e._tag then
+            return f(e)
+          end
+        end
+      elseif e._tag == tag then
+        return f(e)
+      end
+    end
+    return exitVoid
+  end)
+end
+
+--- On a cause with a defect, runs `f(defect)`, then fails again (Stream.ts
+--- 8235).
+---@param stream leffect.Stream
+---@param f fun(defect: any): leffect.Effect
+---@return leffect.Stream
+function Stream.tapDefect(stream, f)
+  checkStream(stream, "Stream.tapDefect")
+  checkFunction(f, "Stream.tapDefect")
+  return Stream.tapCause(stream, function(cause)
+    local found, defect = Cause.findDefect(cause)
+    if found then
+      return f(defect)
+    end
+    return exitVoid
+  end)
+end
+
+--- For an error tagged `errorTag` whose field `reason` is tagged
+--- `reasonTag`, goes on with `f(reason, error)`'s stream; another reason goes
+--- to `orElse(reason, error)` when given (Channel.ts 7377).
+---@param stream leffect.Stream
+---@param errorTag string
+---@param reasonTag string
+---@param f fun(reason: table, error: table): leffect.Stream
+---@param orElse (fun(reason: any, error: table): leffect.Stream)?
+---@return leffect.Stream
+function Stream.catchReason(stream, errorTag, reasonTag, f, orElse)
+  checkStream(stream, "Stream.catchReason")
+  checkFunction(f, "Stream.catchReason")
+  return Stream.catchAll(stream, function(err)
+    if isTagged(err, errorTag) and err.reason ~= nil then
+      local reason = err.reason
+      if isTagged(reason, reasonTag) then
+        return f(reason, err)
+      elseif orElse then
+        return orElse(reason, err)
+      end
+    end
+    return Stream.fail(err)
+  end)
+end
+
+--- `catchReason` with a table from reason tags to handlers (Channel.ts
+--- 7647).
+---@param stream leffect.Stream
+---@param errorTag string
+---@param cases table<string, fun(reason: table, error: table): leffect.Stream>
+---@param orElse (fun(reason: any, error: table): leffect.Stream)?
+---@return leffect.Stream
+function Stream.catchReasons(stream, errorTag, cases, orElse)
+  checkStream(stream, "Stream.catchReasons")
+  if type(cases) ~= "table" then
+    error("Stream.catchReasons: expected a table of handlers, got " .. describe(cases), 2)
+  end
+  return Stream.catchAll(stream, function(err)
+    if
+      isTagged(err, errorTag)
+      and type(err.reason) == "table"
+      and type(err.reason._tag) == "string"
+    then
+      local reason = err.reason
+      local handler = cases[reason._tag]
+      if handler then
+        return handler(reason, err)
+      elseif orElse then
+        return orElse(reason, err)
+      end
+    end
+    return Stream.fail(err)
+  end)
+end
+
+--- Replaces an error tagged `errorTag` with its `reason` (Stream.ts 9651).
+---@param stream leffect.Stream
+---@param errorTag string
+---@return leffect.Stream
+function Stream.unwrapReason(stream, errorTag)
+  checkStream(stream, "Stream.unwrapReason")
+  return Stream.catchFilter(stream, function(e)
+    if isTagged(e, errorTag) and e.reason ~= nil then
+      return Result.succeed(e.reason)
+    end
+    return Result.fail(e)
+  end, Stream.fail)
+end
+
+-- Group D: merging, zipping and racing (§107.4) -------------------------------
+
+--- `merge` of `stream`'s elements as `Result.succeed` and `that`'s as
+--- `Result.fail` (Stream.ts 4377).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@return leffect.Stream
+function Stream.mergeResult(stream, that)
+  checkStream(stream, "Stream.mergeResult")
+  checkStream(that, "Stream.mergeResult")
+  return Stream.merge(Stream.map(stream, Result.succeed), Stream.map(that, Result.fail))
+end
+
+--- Each element of `decider`, a boolean, picks the side of the next element.
+--- Ends when both sides end, or when `decider` does (Stream.ts 17306).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@param decider leffect.Stream
+---@return leffect.Stream
+function Stream.interleaveWith(stream, that, decider)
+  checkStream(stream, "Stream.interleaveWith")
+  checkStream(that, "Stream.interleaveWith")
+  checkStream(decider, "Stream.interleaveWith")
+  local RETRY = {}
+  return fromChannel(Channel.fromTransform(function(upstream, scope)
+    return flatMap(
+      Channel.flattenArray(decider.channel).transform(upstream, scope),
+      function(pullDecider)
+        return flatMap(
+          Channel.flattenArray(stream.channel).transform(upstream, scope),
+          function(left)
+            return map(
+              Channel.flattenArray(that.channel).transform(upstream, scope),
+              function(right)
+                local leftDone, rightDone = false, false
+                local pullLeft = Channel.catchDone(left, function()
+                  leftDone = true
+                  return exitSucceed(RETRY)
+                end)
+                local pullRight = Channel.catchDone(right, function()
+                  rightDone = true
+                  return exitSucceed(RETRY)
+                end)
+                local loop
+                loop = suspend(function()
+                  if leftDone and rightDone then
+                    return Cause.done()
+                  end
+                  return flatMap(pullDecider, function(side)
+                    if (side and leftDone) or (not side and rightDone) then
+                      return loop
+                    end
+                    local pull = pullRight
+                    if side then
+                      pull = pullLeft
+                    end
+                    return flatMap(pull, function(element)
+                      if element == RETRY then
+                        return loop
+                      end
+                      return exitSucceed(singleton(element))
+                    end)
+                  end)
+                end)
+                return loop
+              end
+            )
+          end
+        )
+      end
+    )
+  end))
+end
+
+--- Alternates one element of each, starting with `stream`, then the rest of
+--- the longer (Stream.ts 17207).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@return leffect.Stream
+function Stream.interleave(stream, that)
+  checkStream(stream, "Stream.interleave")
+  checkStream(that, "Stream.interleave")
+  local decider = Stream.iterate(true, function(side)
+    return not side
+  end)
+  return Stream.interleaveWith(stream, that, decider)
+end
+
+--- Each pull runs `f(state, pullLeft, pullRight)`, an effect of
+--- `{ value, state2 }`, with element pulls. It ends when `f` fails with a
+--- Done (Stream.ts 13043).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@param initial fun(): any
+---@param f fun(state: any, pullLeft: leffect.Effect, pullRight: leffect.Effect): leffect.Effect
+---@return leffect.Stream
+function Stream.combine(stream, that, initial, f)
+  checkStream(stream, "Stream.combine")
+  checkStream(that, "Stream.combine")
+  checkFunction(initial, "Stream.combine")
+  checkFunction(f, "Stream.combine")
+  local combined = Channel.combine(
+    Channel.flattenArray(stream.channel),
+    Channel.flattenArray(that.channel),
+    initial,
+    f
+  )
+  return fromChannel(Channel.map(combined, singleton))
+end
+
+--- `combine` with chunk pulls; `f` succeeds with `{ chunk, state2 }`
+--- (Stream.ts 13198).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@param initial fun(): any
+---@param f fun(state: any, pullLeft: leffect.Effect, pullRight: leffect.Effect): leffect.Effect
+---@return leffect.Stream
+function Stream.combineArray(stream, that, initial, f)
+  checkStream(stream, "Stream.combineArray")
+  checkStream(that, "Stream.combineArray")
+  checkFunction(initial, "Stream.combineArray")
+  checkFunction(f, "Stream.combineArray")
+  return fromChannel(Channel.combine(stream.channel, that.channel, initial, f))
+end
+
+--- The Cartesian product, `stream`-major, with `f(a, b)`: `that` runs again
+--- for each element of `stream` (Stream.ts 4966).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@param f fun(a: any, b: any): any
+---@return leffect.Stream
+function Stream.crossWith(stream, that, f)
+  checkStream(stream, "Stream.crossWith")
+  checkStream(that, "Stream.crossWith")
+  checkFunction(f, "Stream.crossWith")
+  return Stream.flatMap(stream, function(a)
+    return Stream.map(that, function(b)
+      return f(a, b)
+    end)
+  end)
+end
+
+--- The Cartesian product as pairs `{ a, b }` (Stream.ts 4875).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@return leffect.Stream
+function Stream.cross(stream, that)
+  checkStream(stream, "Stream.cross")
+  checkStream(that, "Stream.cross")
+  return Stream.crossWith(stream, that, function(a, b)
+    return { a, b }
+  end)
+end
+
+--- `f(leftChunk, rightChunk)` returns `{ output, leftoverLeft,
+--- leftoverRight }`: lists, where an empty or nil leftover means none
+--- (Stream.ts 5175).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@param f fun(left: table, right: table): table
+---@return leffect.Stream
+function Stream.zipWithArray(stream, that, f)
+  checkStream(stream, "Stream.zipWithArray")
+  checkStream(that, "Stream.zipWithArray")
+  checkFunction(f, "Stream.zipWithArray")
+  local function leftover(list)
+    if list == nil then
+      return nil
+    end
+    local chunk, n = asChunk(list)
+    if n == 0 then
+      return nil
+    end
+    return chunk
+  end
+  return zipWithArray(stream, that, function(l, r)
+    local result = f(l, r)
+    local output = asChunk(result[1])
+    return output, leftover(result[2]), leftover(result[3])
+  end)
+end
+
+--- `zipWith` that keeps the left element (Stream.ts 5430).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@return leffect.Stream
+function Stream.zipLeft(stream, that)
+  checkStream(stream, "Stream.zipLeft")
+  checkStream(that, "Stream.zipLeft")
+  return Stream.zipWith(stream, that, function(a)
+    return a
+  end)
+end
+
+--- `zipWith` that keeps the right element (Stream.ts 5520).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@return leffect.Stream
+function Stream.zipRight(stream, that)
+  checkStream(stream, "Stream.zipRight")
+  checkStream(that, "Stream.zipRight")
+  return Stream.zipWith(stream, that, function(_, b)
+    return b
+  end)
+end
+
+--- `zipWith` that appends the right element to the left list (Stream.ts
+--- 5609).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@return leffect.Stream
+function Stream.zipFlatten(stream, that)
+  checkStream(stream, "Stream.zipFlatten")
+  checkStream(that, "Stream.zipFlatten")
+  return Stream.zipWith(stream, that, function(list, b)
+    local n = lengthOf(list)
+    local out = {}
+    for i = 1, n do
+      out[i] = list[i]
+    end
+    out[n + 1] = b
+    return out
+  end)
+end
+
+--- Emits `{ a, next }`, with `next` an Option; the last pair is emitted on
+--- any end, before a failure (Stream.ts 5730).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.zipWithNext(stream)
+  checkStream(stream, "Stream.zipWithNext")
+  local none = Option.none()
+  return Stream.mapAccumArray(stream, function()
+    return none
+  end, function(acc, chunk)
+    local i = 1
+    if acc._tag == "None" then
+      i = 2
+      acc = Option.some(chunk[1])
+    end
+    local pairs_, k = {}, 0
+    for j = i, chunk.n do
+      local value = acc.value
+      acc = Option.some(chunk[j])
+      k = k + 1
+      pairs_[k] = { value, acc }
+    end
+    pairs_.n = k
+    return { acc, pairs_ }
+  end, {
+    onHalt = function(state)
+      if state._tag == "Some" then
+        return { { state.value, none }, n = 1 }
+      end
+      return NO_VALUES
+    end,
+  })
+end
+
+--- Emits `{ previous, a }`, with `previous` an Option (Stream.ts 5772).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.zipWithPrevious(stream)
+  checkStream(stream, "Stream.zipWithPrevious")
+  return Stream.mapAccumArray(stream, Option.none, function(acc, chunk)
+    local pairs_ = { n = chunk.n }
+    for i = 1, chunk.n do
+      pairs_[i] = { acc, chunk[i] }
+      acc = Option.some(chunk[i])
+    end
+    return { acc, pairs_ }
+  end)
+end
+
+--- Emits `{ previous, a, next }`, with Options (Stream.ts 5806).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.zipWithPreviousAndNext(stream)
+  checkStream(stream, "Stream.zipWithPreviousAndNext")
+  local none = Option.none()
+  return Stream.mapAccumArray(stream, function()
+    return { prev = none, current = none }
+  end, function(acc, chunk)
+    local i, current = 1, acc.current.value
+    if acc.current._tag == "None" then
+      i = 2
+      current = chunk[1]
+      acc.current = Option.some(current)
+    end
+    local out, k = {}, 0
+    for j = i, chunk.n do
+      local element = chunk[j]
+      acc.current = Option.some(element)
+      k = k + 1
+      out[k] = { acc.prev, current, acc.current }
+      acc.prev = Option.some(current)
+      current = element
+    end
+    out.n = k
+    return { acc, out }
+  end, {
+    onHalt = function(acc)
+      if acc.current._tag == "Some" then
+        return { { acc.prev, acc.current.value, none }, n = 1 }
+      end
+      return NO_VALUES
+    end,
+  })
+end
+
+--- Runs the streams at once, and once each has a value, emits a list of the
+--- latest values each time one emits. A stream that ends empty ends the
+--- output at once (Stream.ts 5875).
+---@param ... leffect.Stream
+---@return leffect.Stream
+function Stream.zipLatestAll(...)
+  local streams = { n = select("#", ...), ... }
+  for i = 1, streams.n do
+    checkStream(streams[i], "Stream.zipLatestAll")
+  end
+  return fromChannel(Channel.suspend(function()
+    local count = streams.n
+    local latest, emitted, emittedCount = {}, {}, 0
+    local readyLatch = Latch.makeUnsafe(false)
+    local emptyLatch = Latch.makeUnsafe(false)
+    local function snapshot()
+      local out = { n = count }
+      for j = 1, count do
+        out[j] = latest[j]
+      end
+      return { out, n = 1 }
+    end
+    local channels = { n = count }
+    for i = 1, count do
+      local mapped = Channel.mapEffectSequential(
+        Channel.flattenArray(streams[i].channel),
+        function(a)
+          latest[i] = a
+          if not emitted[i] then
+            emitted[i] = true
+            emittedCount = emittedCount + 1
+            if emittedCount < count then
+              return map(Latch.await(readyLatch), function()
+                return nil
+              end)
+            end
+            return Effect.as(Latch.open(readyLatch), snapshot())
+          end
+          return exitSucceed(snapshot())
+        end
+      )
+      local present = Channel.filter(mapped, function(chunk)
+        return chunk ~= nil
+      end)
+      channels[i] = Channel.mapDoneEffect(present, function()
+        if emitted[i] then
+          return exitVoid
+        end
+        return Latch.open(emptyLatch)
+      end)
+    end
+    local merged = Channel.mergeAll(Channel.fromArray(channels, count), {
+      concurrency = "unbounded",
+      bufferSize = 0,
+    })
+    local signal = Channel.fromPull(exitSucceed(flatMap(Latch.await(emptyLatch), Cause.done)))
+    return Channel.merge(merged, signal, "either")
+  end))
+end
+
+--- `zipLatestAll` of two streams, as pairs (Stream.ts 5951).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@return leffect.Stream
+function Stream.zipLatest(stream, that)
+  checkStream(stream, "Stream.zipLatest")
+  checkStream(that, "Stream.zipLatest")
+  return Stream.zipLatestAll(stream, that)
+end
+
+--- `zipLatest` with `f(a, b)` (Stream.ts 6068).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@param f fun(a: any, b: any): any
+---@return leffect.Stream
+function Stream.zipLatestWith(stream, that, f)
+  checkStream(stream, "Stream.zipLatestWith")
+  checkStream(that, "Stream.zipLatestWith")
+  checkFunction(f, "Stream.zipLatestWith")
+  return Stream.map(Stream.zipLatestAll(stream, that), function(pair)
+    return f(pair[1], pair[2])
+  end)
+end
+
+--- Runs the streams at once; the first to emit a chunk wins, and the others
+--- are interrupted (Stream.ts 6190).
+---@param ... leffect.Stream
+---@return leffect.Stream
+function Stream.raceAll(...)
+  local streams = { n = select("#", ...), ... }
+  for i = 1, streams.n do
+    checkStream(streams[i], "Stream.raceAll")
+  end
+  return fromChannel(Channel.fromTransform(function(_, scope)
+    return core.sync(function()
+      local winner
+      local racers = {}
+      for i = 1, streams.n do
+        local childScope = Scope.forkUnsafe(scope)
+        local racer = flatMap(Channel.toPullScoped(streams[i].channel, childScope), function(pull)
+          return map(pull, function(chunk)
+            return { pull, chunk }
+          end)
+        end)
+        racers[i] = map(
+          core.onExit(racer, function(exit)
+            if exit._tag == "Success" then
+              if winner then
+                return Scope.close(childScope, exit)
+              end
+              winner = exit.value[1]
+              return nil
+            end
+            return Scope.close(childScope, exit)
+          end),
+          function(pair)
+            return pair[2]
+          end
+        )
+      end
+      local race = Effect.raceAll(racers)
+      return suspend(function()
+        return winner or race
+      end)
+    end)
+  end))
+end
+
+--- `raceAll` of two streams (Stream.ts 6251).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@return leffect.Stream
+function Stream.race(stream, that)
+  checkStream(stream, "Stream.race")
+  checkStream(that, "Stream.race")
+  return Stream.raceAll(stream, that)
+end
+
+-- Group G: Do notation (§107.7) -----------------------------------------------
+
+---@param t table
+---@param name string
+---@param value any
+---@return table
+local function with(t, name, value)
+  local copy = {}
+  for k, v in pairs(t) do
+    copy[k] = v
+  end
+  copy[name] = value
+  return copy
+end
+
+--- A stream of one empty table (Stream.ts 19019).
+---@type leffect.Stream
+Stream.Do = Stream.succeed({})
+
+--- For each table `t`, runs the stream `f(t)` and emits a copy of `t` with
+--- `name` set to each of its elements (Stream.ts 19087).
+---@param stream leffect.Stream
+---@param name string
+---@param f fun(t: table): leffect.Stream
+---@param options { concurrency: (number|"unbounded")?, bufferSize: integer? }?
+---@return leffect.Stream
+function Stream.bind(stream, name, f, options)
+  checkStream(stream, "Stream.bind")
+  checkFunction(f, "Stream.bind")
+  return Stream.flatMap(stream, function(t)
+    return Stream.map(f(t), function(b)
+      return with(t, name, b)
+    end)
+  end, options)
+end
+
+--- `bind` with an effect, with `mapEffect`'s options (Stream.ts 19185).
+---@param stream leffect.Stream
+---@param name string
+---@param f fun(t: table): leffect.Effect
+---@param options leffect.Stream.MapEffectOptions?
+---@return leffect.Stream
+function Stream.bindEffect(stream, name, f, options)
+  checkStream(stream, "Stream.bindEffect")
+  checkFunction(f, "Stream.bindEffect")
+  return Stream.mapEffect(stream, function(t)
+    return map(f(t), function(b)
+      return with(t, name, b)
+    end)
+  end, options)
+end
+
+--- Emits `{ [name] = a }` (Stream.ts 19284).
+---@param stream leffect.Stream
+---@param name string
+---@return leffect.Stream
+function Stream.bindTo(stream, name)
+  checkStream(stream, "Stream.bindTo")
+  return Stream.map(stream, function(a)
+    return { [name] = a }
+  end)
+end
+
+--- Emits a copy of each table with `name` set to `f(t)` (Stream.ts 19021).
+---@param stream leffect.Stream
+---@param name string
+---@param f fun(t: table): any
+---@return leffect.Stream
+Stream["let"] = function(stream, name, f)
+  checkStream(stream, "Stream.let")
+  checkFunction(f, "Stream.let")
+  return Stream.map(stream, function(t)
+    return with(t, name, f(t))
+  end)
+end
+
+-- Group E: rate limits and aggregation (§105.5, §105.6) -----------------------
+
+--- Emits the last element of each quiet period of `duration` (Stream.ts
+--- 14116). A fiber pulls the stream while the consumer waits.
+---@param stream leffect.Stream
+---@param duration leffect.Duration.Input
+---@return leffect.Stream
+function Stream.debounce(stream, duration)
+  checkStream(stream, "Stream.debounce")
+  local durationMs = Duration.toMillis(Duration.fromInputUnsafe(duration))
+  return Stream.transformPull(stream, function(pull, scope)
+    return Clock.clockWith(function(clock)
+      local lastArr, halted
+      local emitAtMs = math.huge
+      local pullLatch = Latch.makeUnsafe(false)
+      local emitLatch = Latch.makeUnsafe(false)
+      local endLatch = Latch.makeUnsafe(false)
+      local producer = EffectExtra.onError(
+        EffectExtra.forever(
+          flatMap(Latch.whenOpen(pullLatch, pull), function(arr)
+            Latch.openUnsafe(emitLatch)
+            lastArr = arr
+            emitAtMs = clock:currentTimeMillisUnsafe() + durationMs
+            return exitVoid
+          end),
+          true
+        ),
+        function(cause)
+          halted = cause
+          emitAtMs = clock:currentTimeMillisUnsafe()
+          Latch.openUnsafe(emitLatch)
+          Latch.openUnsafe(endLatch)
+          return exitVoid
+        end
+      )
+      local sleepLoop
+      sleepLoop = suspend(function()
+        local now = clock:currentTimeMillisUnsafe()
+        local timeMs = durationMs
+        if emitAtMs >= now and emitAtMs - now < durationMs then
+          timeMs = emitAtMs - now
+        end
+        return flatMap(Effect.raceFirst(Effect.sleep(timeMs), Latch.await(endLatch)), function()
+          local later = clock:currentTimeMillisUnsafe()
+          if later < emitAtMs then
+            return sleepLoop
+          elseif lastArr then
+            Latch.closeUnsafe(emitLatch)
+            Latch.closeUnsafe(pullLatch)
+            local out = singleton(lastArr[lastArr.n])
+            lastArr = nil
+            return exitSucceed(out)
+          elseif halted then
+            return exitFailCause(halted)
+          end
+          return sleepLoop
+        end)
+      end)
+      return map(Effect.forkIn(producer, scope), function()
+        return suspend(function()
+          if halted then
+            if lastArr then
+              local out = singleton(lastArr[lastArr.n])
+              lastArr = nil
+              return exitSucceed(out)
+            end
+            return exitFailCause(halted)
+          end
+          Latch.openUnsafe(pullLatch)
+          return Latch.whenOpen(emitLatch, sleepLoop)
+        end)
+      end)
+    end)
+  end)
+end
+
+---@param options any
+---@param name string
+---@return number units
+---@return number durationMs
+---@return number max
+local function throttleOptions(options, name)
+  if type(options) ~= "table" then
+    error(name .. ": expected an options table, got " .. describe(options), 3)
+  end
+  checkFunction(options.cost, name)
+  checkNumber(options.units, name)
+  local burst = options.burst or 0
+  local units = options.units
+  local durationMs = Duration.toMillis(Duration.fromInputUnsafe(options.duration))
+  local max = units + burst
+  if max < 0 then
+    max = math.huge
+  end
+  return units, durationMs, max
+end
+
+--- A token bucket over chunks, with `cost(chunk)` an effect (Stream.ts
+--- 14274): "shape" (the default) delays a chunk until the tokens cover it;
+--- "enforce" drops it.
+---@param stream leffect.Stream
+---@param options leffect.Stream.ThrottleOptions
+---@return leffect.Stream
+function Stream.throttleEffect(stream, options)
+  checkStream(stream, "Stream.throttleEffect")
+  local units, durationMs, max = throttleOptions(options, "Stream.throttleEffect")
+  local cost = options.cost
+  if options.strategy == "enforce" then
+    return Stream.transformPull(stream, function(pull)
+      return Clock.clockWith(function(clock)
+        local tokens = units
+        local timestampMs = clock:currentTimeMillisUnsafe()
+        local loop
+        loop = flatMap(pull, function(arr)
+          return flatMap(cost(arr), function(weight)
+            local currentMs = clock:currentTimeMillisUnsafe()
+            local cycles = (currentMs - timestampMs) / durationMs
+            local sum = tokens + cycles * units
+            local available = max
+            if sum >= 0 then
+              available = math.min(sum, max)
+            end
+            if weight <= available then
+              tokens = available - weight
+              timestampMs = currentMs
+              return exitSucceed(arr)
+            end
+            return loop
+          end)
+        end)
+        return exitSucceed(loop)
+      end)
+    end)
+  end
+  return Stream.transformPull(stream, function(pull)
+    return Clock.clockWith(function(clock)
+      local tokens = units
+      local timestampNanos = clock:monotonicTimeNanosUnsafe()
+      return exitSucceed(flatMap(pull, function(arr)
+        return flatMap(cost(arr), function(weight)
+          local currentNanos = clock:monotonicTimeNanosUnsafe()
+          local elapsed = (currentNanos - timestampNanos) / 1e6
+          local sum = tokens + (elapsed / durationMs) * units
+          local remaining = math.min(sum, max) - weight
+          if remaining >= 0 then
+            tokens = remaining
+            timestampNanos = currentNanos
+            return exitSucceed(arr)
+          end
+          local delayMs = math.max(0, (-remaining / units) * durationMs)
+          local function release()
+            tokens = remaining
+            timestampNanos = currentNanos
+            return exitSucceed(arr)
+          end
+          if delayMs > 0 then
+            return flatMap(Effect.sleep(delayMs), release)
+          end
+          return release()
+        end)
+      end))
+    end)
+  end)
+end
+
+--- `throttleEffect` with a plain `cost(chunk)` (Stream.ts 14526).
+---@param stream leffect.Stream
+---@param options leffect.Stream.ThrottleOptions
+---@return leffect.Stream
+function Stream.throttle(stream, options)
+  checkStream(stream, "Stream.throttle")
+  throttleOptions(options, "Stream.throttle")
+  local cost = options.cost
+  return Stream.throttleEffect(stream, {
+    cost = function(arr)
+      return exitSucceed(cost(arr))
+    end,
+    units = options.units,
+    duration = options.duration,
+    burst = options.burst,
+    strategy = options.strategy,
+  })
+end
+
+-- Marks a schedule step in aggregateWithin's buffer (Stream.ts 15652).
+local SCHEDULE_STEP = setmetatable({}, {
+  __tostring = function()
+    return "schedule step"
+  end,
+})
+
+--- Runs the sink again and again, and emits each result; the schedule's
+--- timer, started at the first input of each aggregate, ends the sink early
+--- (Stream.ts 15551).
+---@param stream leffect.Stream
+---@param sink leffect.Sink
+---@param schedule leffect.Schedule
+---@return leffect.Stream
+function Stream.aggregateWithin(stream, sink, schedule)
+  checkStream(stream, "Stream.aggregateWithin")
+  if not Sink.isSink(sink) then
+    error("Stream.aggregateWithin: expected a sink, got " .. describe(sink), 2)
+  end
+  if not getSchedule().isSchedule(schedule) then
+    error("Stream.aggregateWithin: expected a Schedule, got " .. describe(schedule), 2)
+  end
+  local channel = stream.channel
+  return fromChannel(Channel.fromTransformBracket(function(_, runScope, scope)
+    return flatMap(Channel.toPullScoped(channel, runScope), function(pull)
+      local pullLatch = Latch.makeUnsafe(false)
+      return flatMap(Queue.bounded(0), function(buffer)
+        local producer = core.catchCause(
+          EffectExtra.forever(flatMap(Latch.whenOpen(pullLatch, pull), function(arr)
+            Latch.closeUnsafe(pullLatch)
+            return Queue.offer(buffer, arr)
+          end)),
+          function(cause)
+            return Queue.failCause(buffer, cause)
+          end
+        )
+        return flatMap(Effect.forkIn(producer, scope), function()
+          return Clock.clockWith(function(clock)
+            return map(getSchedule().toStep(schedule), function(step)
+              local hasInput = Latch.makeUnsafe(false)
+              local scheduleTime = clock:currentTimeMillisUnsafe()
+              local openedAt = 0
+              local lastOutput = Option.none()
+              local leftover
+              local function onInput(chunk)
+                if Latch.openUnsafe(hasInput) then
+                  openedAt = clock:currentTimeMillisUnsafe()
+                end
+                return exitSucceed(chunk)
+              end
+              local stepToBuffer = flatMap(
+                Channel.catchDone(
+                  flatMap(Latch.await(hasInput), function()
+                    return flatMap(step(scheduleTime, lastOutput), function(pair)
+                      return flatMap(Effect.sleep(pair[2]), function()
+                        return Queue.offer(buffer, SCHEDULE_STEP)
+                      end)
+                    end)
+                  end),
+                  function()
+                    return Queue.finish(buffer)
+                  end
+                ),
+                function()
+                  return Effect.never
+                end
+              )
+              local sinkUpstream = suspend(function()
+                if leftover ~= nil then
+                  local chunk = leftover
+                  leftover = nil
+                  return onInput(chunk)
+                end
+                if buffer.state == "Open" then
+                  Latch.openUnsafe(pullLatch)
+                end
+                return flatMap(Queue.take(buffer), function(arr)
+                  if arr == SCHEDULE_STEP then
+                    return Cause.done()
+                  end
+                  return onInput(arr)
+                end)
+              end)
+              local function emit(effect)
+                return flatMap(effect, function(e)
+                  if Latch.isOpen(hasInput) then
+                    scheduleTime = scheduleTime + clock:currentTimeMillisUnsafe() - openedAt
+                  elseif buffer.state == "Done" then
+                    return Cause.done()
+                  end
+                  lastOutput = Option.some(e[1])
+                  leftover = e[2]
+                  return exitSucceed(singleton(e[1]))
+                end)
+              end
+              return suspend(function()
+                if buffer.state == "Done" and leftover == nil then
+                  return buffer.exit
+                end
+                Latch.closeUnsafe(hasInput)
+                local aggregate = emit(suspend(function()
+                  return runSink(sink, sinkUpstream, scope)
+                end))
+                if buffer.state == "Open" then
+                  return Effect.raceFirst(aggregate, stepToBuffer)
+                end
+                return aggregate
+              end)
+            end)
+          end)
+        end)
+      end)
+    end)
+  end))
+end
+
+--- `aggregateWithin` with `Sink.take(n)` and `Schedule.spaced(duration)`
+--- (Stream.ts 14777).
+---@param stream leffect.Stream
+---@param n number
+---@param duration leffect.Duration.Input
+---@return leffect.Stream
+function Stream.groupedWithin(stream, n, duration)
+  checkStream(stream, "Stream.groupedWithin")
+  return Stream.aggregateWithin(
+    stream,
+    Sink.take(normalizeNonEmpty(n)),
+    getSchedule().spaced(duration)
+  )
+end
+
+--- `aggregateWithin` with `Schedule.forever` (Stream.ts 15444).
+---@param stream leffect.Stream
+---@param sink leffect.Sink
+---@return leffect.Stream
+function Stream.aggregate(stream, sink)
+  checkStream(stream, "Stream.aggregate")
+  return Stream.aggregateWithin(stream, sink, getSchedule().forever)
+end
+
+--- Runs the sink again and again, with no fiber, and emits each result
+--- (Stream.ts 15327). Each run first gets the previous run's leftover. At
+--- the end, the sink runs once more; on a failure, the partial result is
+--- emitted, then the failure.
+---@param stream leffect.Stream
+---@param sink leffect.Sink
+---@return leffect.Stream
+function Stream.transduce(stream, sink)
+  checkStream(stream, "Stream.transduce")
+  if not Sink.isSink(sink) then
+    error("Stream.transduce: expected a sink, got " .. describe(sink), 2)
+  end
+  return Stream.transformPull(stream, function(upstream, scope)
+    return core.sync(function()
+      local halted, leftover
+      local withLeftover = Effect.catchAll(
+        suspend(function()
+          if leftover ~= nil then
+            local chunk = leftover
+            leftover = nil
+            return exitSucceed(chunk)
+          end
+          return upstream
+        end),
+        function(err)
+          halted = exitFailCause(Cause.fail(err))
+          return Cause.done()
+        end
+      )
+      local pull = map(
+        suspend(function()
+          return sink.transform(withLeftover, scope)
+        end),
+        function(e)
+          leftover = e[2]
+          return singleton(e[1])
+        end
+      )
+      return suspend(function()
+        return halted or pull
+      end)
+    end)
+  end)
+end
+
+-- Group F: broadcasting, grouping and partitioning (§107.6) -------------------
+
+--- An effect that needs a Scope: starts the stream into a PubSub of takes
+--- and succeeds with a list of `options.n` streams, each subscribed from the
+--- start, so each sees every chunk (Stream.ts 15763).
+---@param stream leffect.Stream
+---@param options { n: number, capacity: number|"unbounded", strategy: string?, replay: integer? }
+---@return leffect.Effect
+function Stream.broadcastN(stream, options)
+  checkStream(stream, "Stream.broadcastN")
+  if type(options) ~= "table" then
+    error("Stream.broadcastN: expected an options table, got " .. describe(options), 2)
+  end
+  local n = normalize(options.n)
+  local channel = stream.channel
+  return flatMap(makePubSub(options, "Stream.broadcastN"), function(pubsub)
+    return flatMap(Effect.scope, function(parentScope)
+      local streams = { n = n }
+      local subscribeAll = Effect.forEach(streams, function(_, i)
+        local scope = Scope.forkUnsafe(parentScope)
+        return map(Scope.provide(PubSub.subscribe(pubsub), scope), function(subscription)
+          local taken = fromEffectTake(PubSub.take(subscription))
+          streams[i] = fromChannel(Channel.onExit(taken, function(exit)
+            return Scope.close(scope, exit)
+          end))
+        end)
+      end, { discard = true })
+      return flatMap(subscribeAll, function()
+        local publish = Channel.runForEach(channel, function(chunk)
+          return PubSub.publish(pubsub, chunk)
+        end)
+        local run = core.onExit(publish, function(exit)
+          return PubSub.finish(pubsub, exit)
+        end)
+        return map(Effect.forkScoped(run), function()
+          return streams
+        end)
+      end)
+    end)
+  end)
+end
+
+--- An effect that needs a Scope: the stream started into a PubSub of takes,
+--- and one stream that subscribes when it runs (Stream.ts 15962).
+---@param stream leffect.Stream
+---@param options { capacity: number|"unbounded", strategy: string?, replay: integer? }
+---@return leffect.Effect
+function Stream.broadcast(stream, options)
+  checkStream(stream, "Stream.broadcast")
+  return map(Stream.toPubSubTake(stream, options), Stream.fromPubSubTake)
+end
+
+--- A stream of the queue's elements that shuts the queue down when its scope
+--- closes (Stream.ts 6875).
+---@param queue leffect.Queue
+---@return leffect.Stream
+local function fromQueueShutdownOnEnd(queue)
+  return fromChannel(Channel.fromTransform(function(_, scope)
+    return Effect.as(Scope.addFinalizer(scope, Queue.shutdown(queue)), Queue.takeAll(queue))
+  end))
+end
+
+---@param options any
+---@param name string
+---@param default number
+---@return number?
+local function partitionCapacity(options, name, default)
+  checkOptions(options, name)
+  local capacity = options and options.capacity
+  if capacity == "unbounded" then
+    return nil
+  elseif capacity == nil then
+    return default
+  elseif type(capacity) ~= "number" then
+    error(name .. ': capacity must be a number or "unbounded", got ' .. describe(capacity), 3)
+  end
+  return capacity
+end
+
+---@param stream leffect.Stream
+---@param filter fun(a: any): leffect.Result
+---@param capacity number?
+---@return leffect.Effect
+local function partitionQueue(stream, filter, capacity)
+  local channel = stream.channel
+  return flatMap(Effect.scope, function(scope)
+    return flatMap(Channel.toPullScoped(channel, scope), function(pull)
+      return flatMap(Queue.make({ capacity = capacity }), function(passes)
+        return flatMap(Queue.make({ capacity = capacity }), function(fails)
+          local step = flatMap(pull, function(chunk)
+            local excluded, satisfying = { n = 0 }, { n = 0 }
+            for i = 1, chunk.n do
+              local result = filter(chunk[i])
+              if result._tag == "Failure" then
+                excluded.n = excluded.n + 1
+                excluded[excluded.n] = result.failure
+              else
+                satisfying.n = satisfying.n + 1
+                satisfying[satisfying.n] = result.success
+              end
+            end
+            ---@type leffect.Effect
+            local passFiber = exitSucceed(nil)
+            if satisfying.n > 0 then
+              local leftover = Queue.offerAllUnsafe(passes, satisfying)
+              if leftover.n > 0 then
+                passFiber = Effect.fork(Queue.offerAll(passes, leftover))
+              end
+            end
+            return flatMap(passFiber, function(fiber)
+              ---@type leffect.Effect
+              local failOffer = exitVoid
+              if excluded.n > 0 then
+                local leftover = Queue.offerAllUnsafe(fails, excluded)
+                if leftover.n > 0 then
+                  failOffer = Queue.offerAll(fails, leftover)
+                end
+              end
+              return flatMap(failOffer, function()
+                if fiber then
+                  return fiber:join()
+                end
+                return exitVoid
+              end)
+            end)
+          end)
+          local producer = EffectExtra.onError(EffectExtra.forever(step, true), function(cause)
+            Queue.failCauseUnsafe(passes, cause)
+            Queue.failCauseUnsafe(fails, cause)
+            return exitVoid
+          end)
+          return map(Effect.forkIn(producer, scope), function()
+            return { passes, fails }
+          end)
+        end)
+      end)
+    end)
+  end)
+end
+
+--- An effect that needs a Scope, and succeeds with `{ passes, fails }`: two
+--- queues of the success and failure values of `filter(a)`, a Result, of
+--- `options.capacity`, 4096 by default (Stream.ts 6714).
+---@param stream leffect.Stream
+---@param filter fun(a: any): leffect.Result
+---@param options { capacity: (number|"unbounded")? }?
+---@return leffect.Effect
+function Stream.partitionQueue(stream, filter, options)
+  checkStream(stream, "Stream.partitionQueue")
+  checkFunction(filter, "Stream.partitionQueue")
+  return partitionQueue(
+    stream,
+    filter,
+    partitionCapacity(options, "Stream.partitionQueue", Channel.DefaultChunkSize)
+  )
+end
+
+---@param pair table
+---@return table
+local function partitionStreams(pair)
+  return { fromQueueShutdownOnEnd(pair[1]), fromQueueShutdownOnEnd(pair[2]) }
+end
+
+--- `partitionQueue` as two streams, through queues of `options.capacity`,
+--- 16 by default. Both must be read, or the producer waits (Stream.ts 7043).
+---@param stream leffect.Stream
+---@param filter fun(a: any): leffect.Result
+---@param options { capacity: (number|"unbounded")? }?
+---@return leffect.Effect
+function Stream.partition(stream, filter, options)
+  checkStream(stream, "Stream.partition")
+  checkFunction(filter, "Stream.partition")
+  return map(
+    partitionQueue(stream, filter, partitionCapacity(options, "Stream.partition", 16)),
+    partitionStreams
+  )
+end
+
+--- `partition` with a filter that returns an effect of a Result, with
+--- `mapEffect`'s concurrency; `capacity` defaults to 4096 (Stream.ts 6906).
+---@param stream leffect.Stream
+---@param filter fun(a: any): leffect.Effect
+---@param options { capacity: (number|"unbounded")?, concurrency: (number|"unbounded")? }?
+---@return leffect.Effect
+function Stream.partitionEffect(stream, filter, options)
+  checkStream(stream, "Stream.partitionEffect")
+  checkFunction(filter, "Stream.partitionEffect")
+  local capacity = partitionCapacity(options, "Stream.partitionEffect", Channel.DefaultChunkSize)
+  local results =
+    Stream.mapEffect(stream, filter, { concurrency = options and options.concurrency })
+  return map(partitionQueue(results, identity, capacity), partitionStreams)
+end
+
+--- A map whose keys are compared with `Equal.equals` and hashed with
+--- `Hash.hash`, as v4's MutableHashMap is (§107.6); it remembers the order in
+--- which keys came.
+---@return table
+local function newKeyMap()
+  return { buckets = {}, keys = {}, size = 0 }
+end
+
+---@param m table
+---@param key any
+---@return table? bucket
+---@return integer? index
+local function findKey(m, key)
+  local bucket = m.buckets[Hash.hash(key)]
+  if bucket then
+    for i = 1, #bucket do
+      if Equal.equals(bucket[i][1], key) then
+        return bucket, i
+      end
+    end
+  end
+  return nil, nil
+end
+
+---@param m table
+---@param key any
+---@return any
+local function keyMapGet(m, key)
+  local bucket, i = findKey(m, key)
+  if bucket then
+    return bucket[i][2]
+  end
+  return nil
+end
+
+---@param m table
+---@param key any
+---@param value any
+local function keyMapSet(m, key, value)
+  local bucket, i = findKey(m, key)
+  if bucket then
+    bucket[i][2] = value
+    return
+  end
+  local hash = Hash.hash(key)
+  bucket = m.buckets[hash]
+  if not bucket then
+    bucket = {}
+    m.buckets[hash] = bucket
+  end
+  local entry = { key, value }
+  bucket[#bucket + 1] = entry
+  m.size = m.size + 1
+  m.keys[m.size] = entry
+end
+
+---@param m table
+---@param key any
+local function keyMapRemove(m, key)
+  local bucket, i = findKey(m, key)
+  if not bucket then
+    return
+  end
+  local entry = table.remove(bucket, i)
+  for j = 1, m.size do
+    if m.keys[j] == entry then
+      table.remove(m.keys, j)
+      m.size = m.size - 1
+      return
+    end
+  end
+end
+
+--- `broadcast` for `share`: the publisher waits until the stream it returns
+--- has a subscriber (§107.6). v4 forks it at once and resumes the first
+--- subscriber inline, ahead of it; Leffect's RcRef resumes its callers a tick
+--- after the acquisition (decision 163), and the publisher would go first.
+---@param stream leffect.Stream
+---@param options table
+---@return leffect.Effect
+local function broadcastOnSubscribe(stream, options)
+  local channel = stream.channel
+  return flatMap(makePubSub(options, "Stream.share"), function(pubsub)
+    local subscribed = Latch.makeUnsafe(false)
+    local publish = flatMap(Latch.await(subscribed), function()
+      return Channel.runForEach(channel, function(chunk)
+        return PubSub.publish(pubsub, chunk)
+      end)
+    end)
+    local run = core.onExit(publish, function(exit)
+      return PubSub.finish(pubsub, exit)
+    end)
+    return map(Effect.forkScoped(run), function()
+      return fromChannel(Channel.unwrap(map(PubSub.subscribe(pubsub), function(subscription)
+        Latch.openUnsafe(subscribed)
+        return fromEffectTake(PubSub.take(subscription))
+      end)))
+    end)
+  end)
+end
+
+---@class leffect.Stream.ShareOptions
+---@field capacity number|"unbounded"
+---@field strategy string?
+---@field replay integer?
+---@field idleTimeToLive leffect.Duration.Input?
+
+--- An effect that needs a Scope, and succeeds with a stream that starts
+--- `stream` once its first subscriber has subscribed, and shares it while
+--- any subscriber runs; when the last one ends, the source stops, after
+--- `options.idleTimeToLive` (Stream.ts 16114).
+---@param stream leffect.Stream
+---@param options leffect.Stream.ShareOptions
+---@return leffect.Effect
+function Stream.share(stream, options)
+  checkStream(stream, "Stream.share")
+  if type(options) ~= "table" then
+    error("Stream.share: expected an options table, got " .. describe(options), 2)
+  end
+  bufferOptions(options, "Stream.share")
+  local RcRef = require("leffect.rcref")
+  local made = RcRef.make({
+    acquire = broadcastOnSubscribe(stream, options),
+    idleTimeToLive = options.idleTimeToLive,
+  })
+  return map(made, function(ref)
+    return Stream.unwrap(RcRef.get(ref))
+  end)
+end
+
+--- Offers to the queue of a key, looking the key up first if it is new.
+---@alias leffect.Stream.UseQueue fun(key: any, offer: fun(queue: leffect.Queue): leffect.Effect): leffect.Effect
+
+---@param stream leffect.Stream
+---@param f fun(chunk: table, useQueue: leffect.Stream.UseQueue): leffect.Effect
+---@param options { bufferSize: integer?, idleTimeToLive: leffect.Duration.Input? }?
+---@return leffect.Stream
+local function groupByImpl(stream, f, options)
+  local RcMap = require("leffect.rcmap")
+  local bufferSize = (options and options.bufferSize) or 4096
+  local idleTimeToLive =
+    Duration.fromInputUnsafe((options and options.idleTimeToLive) or Duration.infinity)
+  local canExpire = Duration.isFinite(idleTimeToLive)
+  return Stream.transformPullBracket(stream, function(pull, scope, forked)
+    return flatMap(Queue.unbounded(), function(out)
+      return flatMap(Scope.addFinalizer(scope, Queue.shutdown(out)), function()
+        local queueMap = newKeyMap()
+        local made = RcMap.make({
+          lookup = function(key)
+            local acquire = flatMap(Queue.make({ capacity = bufferSize }), function(queue)
+              keyMapSet(queueMap, key, queue)
+              return Effect.as(Queue.offer(out, { key, fromQueueShutdownOnEnd(queue) }), queue)
+            end)
+            return Effect.acquireRelease(acquire, function(queue)
+              keyMapRemove(queueMap, key)
+              return Queue.finish(queue)
+            end)
+          end,
+          idleTimeToLive = idleTimeToLive,
+        })
+        return flatMap(Scope.provide(made, forked), function(queues)
+          local function useQueue(key, offer)
+            if not canExpire then
+              local existing = keyMapGet(queueMap, key)
+              if existing then
+                return offer(existing)
+              end
+            end
+            return Effect.scoped(flatMap(RcMap.get(queues, key), offer))
+          end
+          local loop = whileLoop(function()
+            return true
+          end, function()
+            return flatMap(pull, function(chunk)
+              return f(chunk, useQueue)
+            end)
+          end, function() end)
+          local producer = core.catchCause(loop, function(cause)
+            for i = 1, queueMap.size do
+              Queue.finishUnsafe(queueMap.keys[i][2])
+            end
+            return Queue.failCause(out, cause)
+          end)
+          return map(Effect.forkIn(producer, scope), function()
+            return Queue.takeAll(out)
+          end)
+        end)
+      end)
+    end)
+  end)
+end
+
+--- `f(a)` is an effect of `{ key, value }`. Emits `{ key, stream }` for each
+--- new key; the values go to that key's stream (Stream.ts 14883).
+---@param stream leffect.Stream
+---@param f fun(a: any): leffect.Effect
+---@param options { bufferSize: integer?, idleTimeToLive: leffect.Duration.Input? }?
+---@return leffect.Stream
+function Stream.groupBy(stream, f, options)
+  checkStream(stream, "Stream.groupBy")
+  checkFunction(f, "Stream.groupBy")
+  checkOptions(options, "Stream.groupBy")
+  return groupByImpl(stream, function(chunk, useQueue)
+    local i = 0
+    return whileLoop(function()
+      return i < chunk.n
+    end, function()
+      i = i + 1
+      return flatMap(f(chunk[i]), function(pair)
+        return useQueue(pair[1], function(queue)
+          return Queue.offer(queue, pair[2])
+        end)
+      end)
+    end, function() end)
+  end, options)
+end
+
+--- `groupBy` with a plain key function, per chunk (Stream.ts 15012).
+---@param stream leffect.Stream
+---@param f fun(a: any): any
+---@param options { bufferSize: integer?, idleTimeToLive: leffect.Duration.Input? }?
+---@return leffect.Stream
+function Stream.groupByKey(stream, f, options)
+  checkStream(stream, "Stream.groupByKey")
+  checkFunction(f, "Stream.groupByKey")
+  checkOptions(options, "Stream.groupByKey")
+  return groupByImpl(stream, function(chunk, useQueue)
+    local batch = newKeyMap()
+    for i = 1, chunk.n do
+      local key = f(chunk[i])
+      local values = keyMapGet(batch, key)
+      if values == nil then
+        values = { n = 0 }
+        keyMapSet(batch, key, values)
+      end
+      values.n = values.n + 1
+      values[values.n] = chunk[i]
+    end
+    local j = 0
+    return whileLoop(function()
+      return j < batch.size
+    end, function()
+      j = j + 1
+      local entry = batch.keys[j]
+      return useQueue(entry[1], function(queue)
+        return Queue.offerAll(queue, entry[2])
+      end)
+    end, function() end)
+  end, options)
+end
+
 -- Methods ---------------------------------------------------------------------
 
 for _, name in ipairs({
@@ -3553,6 +5860,70 @@ for _, name in ipairs({
   "timeout",
   "interruptWhen",
   "haltWhen",
+  "toPubSubTake",
+  "flattenTake",
+  "peel",
+  "tapSink",
+  "drainFork",
+  "pipeThrough",
+  "intersperse",
+  "intersperseAffixes",
+  "takeWhileFilter",
+  "dropWhileFilter",
+  "mapAccumArray",
+  "mapAccumArrayEffect",
+  "collect",
+  "accumulate",
+  "slidingSize",
+  "sliding",
+  "split",
+  "groupAdjacentBy",
+  "changesWithEffect",
+  "repeatElements",
+  "catchFilter",
+  "catchCauseIf",
+  "catchCauseFilter",
+  "tapErrorTag",
+  "tapDefect",
+  "catchReason",
+  "catchReasons",
+  "unwrapReason",
+  "mergeResult",
+  "interleaveWith",
+  "interleave",
+  "combine",
+  "combineArray",
+  "crossWith",
+  "cross",
+  "zipWithArray",
+  "zipLeft",
+  "zipRight",
+  "zipFlatten",
+  "zipWithNext",
+  "zipWithPrevious",
+  "zipWithPreviousAndNext",
+  "zipLatest",
+  "zipLatestWith",
+  "race",
+  "bind",
+  "bindEffect",
+  "bindTo",
+  "let",
+  "debounce",
+  "throttle",
+  "throttleEffect",
+  "aggregateWithin",
+  "groupedWithin",
+  "aggregate",
+  "transduce",
+  "broadcastN",
+  "broadcast",
+  "partitionQueue",
+  "partition",
+  "partitionEffect",
+  "share",
+  "groupBy",
+  "groupByKey",
 }) do
   methods[name] = Stream[name]
 end

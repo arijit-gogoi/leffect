@@ -16,9 +16,15 @@
 
 local Cause = require("leffect.cause")
 local Channel = require("leffect.channel")
+local Clock = require("leffect.clock")
+local Context = require("leffect.context")
+local Duration = require("leffect.duration")
 local Effect = require("leffect.effect")
 local EffectExtra = require("leffect.effectextra")
 local Option = require("leffect.option")
+local PubSub = require("leffect.pubsub")
+local Queue = require("leffect.queue")
+local Scope = require("leffect.scope")
 local core = require("leffect.core")
 local runtime = require("leffect.runtime")
 
@@ -54,6 +60,15 @@ local SinkMT = { __index = methods, __name = "leffect.Sink" }
 ---@field catchCause fun(self: leffect.Sink, f: fun(cause: leffect.Cause): leffect.Effect): leffect.Sink
 ---@field onExit fun(self: leffect.Sink, f: fun(exit: leffect.Exit): leffect.Effect?): leffect.Sink
 ---@field ensuring fun(self: leffect.Sink, effect: leffect.Effect): leffect.Sink
+---@field mapInputArray fun(self: leffect.Sink, f: fun(chunk: table): table): leffect.Sink
+---@field mapInputArrayEffect fun(self: leffect.Sink, f: fun(chunk: table): leffect.Effect): leffect.Sink
+---@field mapEnd fun(self: leffect.Sink, f: fun(e: table): table): leffect.Sink
+---@field mapEffectEnd fun(self: leffect.Sink, f: fun(e: table): leffect.Effect): leffect.Sink
+---@field mapLeftover fun(self: leffect.Sink, f: fun(a: any): any): leffect.Sink
+---@field summarized fun(self: leffect.Sink, summary: leffect.Effect, f: function): leffect.Sink
+---@field withDuration fun(self: leffect.Sink): leffect.Sink
+---@field provideContext fun(self: leffect.Sink, context: leffect.Context): leffect.Sink
+---@field provideService fun(self: leffect.Sink, key: leffect.Context.Key, service: any): leffect.Sink
 
 -- Checks ----------------------------------------------------------------------
 
@@ -1051,6 +1066,518 @@ function Sink.ensuring(sink, effect)
   end)
 end
 
+-- Sink extras: folding whole chunks (§107.8) ----------------------------------
+
+--- Folds whole chunks with `f(state, chunk)`, an effect, from `initial()`,
+--- and stops after the chunk that makes `contFn(state)` false. That chunk is
+--- used whole: there is no leftover. `contFn` isn't checked on the initial
+--- state (Sink.ts 830).
+---@param initial fun(): any
+---@param contFn fun(state: any): boolean
+---@param f fun(state: any, chunk: table): leffect.Effect
+---@return leffect.Sink
+function Sink.foldArray(initial, contFn, f)
+  checkFunction(initial, "Sink.foldArray")
+  checkFunction(contFn, "Sink.foldArray")
+  checkFunction(f, "Sink.foldArray")
+  return make(function(upstream)
+    local state = initial()
+    local loop
+    loop = flatMap(upstream, function(chunk)
+      return flatMap(f(state, chunk), function(s)
+        state = s
+        if contFn(state) then
+          return loop
+        end
+        return exitSucceed({ state })
+      end)
+    end)
+    return catchDone(loop, function()
+      return exitSucceed({ state })
+    end)
+  end)
+end
+
+--- Folds whole chunks with a plain `f(state, chunk)` to the end (Sink.ts
+--- 1744).
+---@param initial fun(): any
+---@param f fun(state: any, chunk: table): any
+---@return leffect.Sink
+function Sink.reduceArray(initial, f)
+  checkFunction(initial, "Sink.reduceArray")
+  checkFunction(f, "Sink.reduceArray")
+  return reduceArray(initial, f)
+end
+
+--- Folds whole chunks with a plain `f(state, chunk)` while
+--- `predicate(state)` is true. It is checked on the initial state first. The
+--- chunk that stops it is used whole: there is no leftover (Sink.ts 1665).
+---@param initial fun(): any
+---@param predicate fun(state: any): boolean
+---@param f fun(state: any, chunk: table): any
+---@return leffect.Sink
+function Sink.reduceWhileArray(initial, predicate, f)
+  checkFunction(initial, "Sink.reduceWhileArray")
+  checkFunction(predicate, "Sink.reduceWhileArray")
+  checkFunction(f, "Sink.reduceWhileArray")
+  return make(function(upstream)
+    local state = initial()
+    if not predicate(state) then
+      return exitSucceed({ state })
+    end
+    return catchDone(
+      forever(
+        flatMap(upstream, function(chunk)
+          state = f(state, chunk)
+          if not predicate(state) then
+            return Cause.done()
+          end
+          return exitVoid
+        end),
+        true
+      ),
+      function()
+        return exitSucceed({ state })
+      end
+    )
+  end)
+end
+
+--- `reduceWhileArray` with an effectful `f` (Sink.ts 1696).
+---@param initial fun(): any
+---@param predicate fun(state: any): boolean
+---@param f fun(state: any, chunk: table): leffect.Effect
+---@return leffect.Sink
+function Sink.reduceWhileArrayEffect(initial, predicate, f)
+  checkFunction(initial, "Sink.reduceWhileArrayEffect")
+  checkFunction(predicate, "Sink.reduceWhileArrayEffect")
+  checkFunction(f, "Sink.reduceWhileArrayEffect")
+  return make(function(upstream)
+    local state = initial()
+    if not predicate(state) then
+      return exitSucceed({ state })
+    end
+    local function step(s)
+      state = s
+      if not predicate(state) then
+        return Cause.done()
+      end
+      return exitVoid
+    end
+    return catchDone(
+      forever(
+        flatMap(upstream, function(chunk)
+          return flatMap(f(state, chunk), step)
+        end),
+        true
+      ),
+      function()
+        return exitSucceed({ state })
+      end
+    )
+  end)
+end
+
+-- Sink extras: finding and taking (§107.8) ------------------------------------
+
+--- `some` of the first element whose `predicate(element)`, an effect,
+--- succeeds with true, or `none`. The predicates run in order; the rest of
+--- the chunk is the leftover (Sink.ts 1911).
+---@param predicate fun(element: any): leffect.Effect
+---@return leffect.Sink
+function Sink.findEffect(predicate)
+  checkFunction(predicate, "Sink.findEffect")
+  return reduceWhileEffect(noneThunk, isNone, function(acc, element)
+    return map(predicate(element), function(found)
+      if found then
+        return Option.some(element)
+      end
+      return acc
+    end)
+  end)
+end
+
+---@param out table
+---@param value any
+local function append(out, value)
+  local k = out.n + 1
+  out[k] = value
+  out.n = k
+end
+
+--- A list of the success values of `filter(element)`, a Result, up to its
+--- first failure. That element is dropped; the rest of its chunk is the
+--- leftover (Sink.ts 2045).
+---@param filter fun(element: any): leffect.Result
+---@return leffect.Sink
+function Sink.takeWhileFilter(filter)
+  checkFunction(filter, "Sink.takeWhileFilter")
+  return make(function(upstream)
+    local out = { n = 0 }
+    return catchDone(
+      forever(
+        flatMap(upstream, function(chunk)
+          for i = 1, chunk.n do
+            local result = filter(chunk[i])
+            if result._tag == "Failure" then
+              return Cause.done({ out, rest(chunk, i + 1) })
+            end
+            append(out, result.success)
+          end
+          return exitVoid
+        end),
+        true
+      ),
+      function(e)
+        return exitSucceed(e or { out })
+      end
+    )
+  end)
+end
+
+local function noop() end
+
+--- Internal: runs `test(element)`, an effect, on each element in order, then
+--- `keep(out, element, value)` with its value, which appends to the list
+--- `out` and returns true to stop. Ends with `out` and the rest of the chunk
+--- that stopped it (Sink.ts 2082).
+---@param test fun(element: any): leffect.Effect
+---@param keep fun(out: table, element: any, value: any): boolean
+---@return leffect.Sink
+local function takeEffect(test, keep)
+  return make(function(upstream)
+    local out, leftover = { n = 0 }, nil
+    return catchDone(
+      forever(
+        flatMap(upstream, function(chunk)
+          local i, n = 0, chunk.n
+          return EffectExtra.whileLoop(function()
+            return i < n
+          end, function()
+            i = i + 1
+            local element = chunk[i]
+            return flatMap(test(element), function(value)
+              if keep(out, element, value) then
+                leftover = rest(chunk, i + 1)
+                return Cause.done()
+              end
+              return exitVoid
+            end)
+          end, noop)
+        end),
+        true
+      ),
+      function()
+        return exitSucceed({ out, leftover })
+      end
+    )
+  end)
+end
+
+--- `takeWhileFilter` with a filter that returns an effect of a Result
+--- (Sink.ts 2146).
+---@param filter fun(element: any): leffect.Effect
+---@return leffect.Sink
+function Sink.takeWhileFilterEffect(filter)
+  checkFunction(filter, "Sink.takeWhileFilterEffect")
+  return takeEffect(filter, function(out, _, result)
+    if result._tag == "Failure" then
+      return true
+    end
+    append(out, result.success)
+    return false
+  end)
+end
+
+--- `takeWhile` with `predicate(element)` an effect of a boolean. The element
+--- that fails it is dropped; the rest of its chunk is the leftover (Sink.ts
+--- 2082).
+---@param predicate fun(element: any): leffect.Effect
+---@return leffect.Sink
+function Sink.takeWhileEffect(predicate)
+  checkFunction(predicate, "Sink.takeWhileEffect")
+  return takeEffect(predicate, function(out, element, pass)
+    if not pass then
+      return true
+    end
+    append(out, element)
+    return false
+  end)
+end
+
+--- `takeUntil` with `predicate(element)` an effect of a boolean: a list of
+--- the elements up to and including the first match; the rest of the chunk
+--- is the leftover (Sink.ts 2216).
+---@param predicate fun(element: any): leffect.Effect
+---@return leffect.Sink
+function Sink.takeUntilEffect(predicate)
+  checkFunction(predicate, "Sink.takeUntilEffect")
+  return takeEffect(predicate, function(out, element, match)
+    append(out, element)
+    return match and true or false
+  end)
+end
+
+-- Sink extras: whole chunks (§107.8) ------------------------------------------
+
+--- Runs `f(chunk)`, an effect, on each chunk in order, and ends with nil at
+--- the end. The first failure of `f` fails the sink (Sink.ts 2296).
+---@param f fun(chunk: table): leffect.Effect
+---@return leffect.Sink
+function Sink.forEachArray(f)
+  checkFunction(f, "Sink.forEachArray")
+  return forEachArray(f)
+end
+
+---@param more any
+---@return leffect.Effect
+local function voidOrDone(more)
+  if more then
+    return exitVoid
+  end
+  return Cause.done()
+end
+
+--- Runs `f(chunk)`, an effect, on each chunk until it succeeds with false.
+--- That chunk is used whole: there is no leftover (Sink.ts 2343).
+---@param f fun(chunk: table): leffect.Effect
+---@return leffect.Sink
+function Sink.forEachWhileArray(f)
+  checkFunction(f, "Sink.forEachWhileArray")
+  return make(function(upstream)
+    return catchDone(forever(flatMap(flatMap(upstream, f), voidOrDone), true), function()
+      return endVoid
+    end)
+  end)
+end
+
+--- Maps each chunk with `f` before the sink sees it. `f` returns a chunk;
+--- the leftover holds its values (Sink.ts 1116).
+---@param sink leffect.Sink
+---@param f fun(chunk: table): table
+---@return leffect.Sink
+function Sink.mapInputArray(sink, f)
+  checkSink(sink, "Sink.mapInputArray")
+  checkFunction(f, "Sink.mapInputArray")
+  return make(function(upstream, scope)
+    return sink.transform(map(upstream, f), scope)
+  end)
+end
+
+--- Maps each chunk with `f`, an effect of a chunk, before the sink sees it.
+--- Its failure fails the sink (Sink.ts 1156).
+---@param sink leffect.Sink
+---@param f fun(chunk: table): leffect.Effect
+---@return leffect.Sink
+function Sink.mapInputArrayEffect(sink, f)
+  checkSink(sink, "Sink.mapInputArrayEffect")
+  checkFunction(f, "Sink.mapInputArrayEffect")
+  return make(function(upstream, scope)
+    return sink.transform(flatMap(upstream, f), scope)
+  end)
+end
+
+-- Sink extras: ends (§107.8) --------------------------------------------------
+
+--- Maps the whole end `{ value, leftover }` with `f`, which returns an end
+--- (Sink.ts 1205).
+---@param sink leffect.Sink
+---@param f fun(e: table): table
+---@return leffect.Sink
+function Sink.mapEnd(sink, f)
+  checkSink(sink, "Sink.mapEnd")
+  checkFunction(f, "Sink.mapEnd")
+  return mapEnd(sink, f)
+end
+
+--- Maps the whole end with `f`, an effect of an end. Its failure fails the
+--- sink (Sink.ts 1261).
+---@param sink leffect.Sink
+---@param f fun(e: table): leffect.Effect
+---@return leffect.Sink
+function Sink.mapEffectEnd(sink, f)
+  checkSink(sink, "Sink.mapEffectEnd")
+  checkFunction(f, "Sink.mapEffectEnd")
+  return transformEffect(sink, function(effect)
+    return flatMap(effect, f)
+  end)
+end
+
+--- Maps each element of the leftover with `f`. No leftover stays none
+--- (Sink.ts 1403).
+---@param sink leffect.Sink
+---@param f fun(a: any): any
+---@return leffect.Sink
+function Sink.mapLeftover(sink, f)
+  checkSink(sink, "Sink.mapLeftover")
+  checkFunction(f, "Sink.mapLeftover")
+  return mapEnd(sink, function(e)
+    local leftover = e[2]
+    if not leftover then
+      return { e[1] }
+    end
+    local n = leftover.n or #leftover
+    local out = { n = n }
+    for i = 1, n do
+      out[i] = f(leftover[i])
+    end
+    return { e[1], out }
+  end)
+end
+
+---@param sink leffect.Sink
+---@param summary leffect.Effect
+---@param f fun(start: any, finish: any): any
+---@return leffect.Sink
+local function summarized(sink, summary, f)
+  return make(function(upstream, scope)
+    return flatMap(summary, function(start)
+      return flatMap(sink.transform(upstream, scope), function(e)
+        return map(summary, function(finish)
+          return { { e[1], f(start, finish) }, e[2] }
+        end)
+      end)
+    end)
+  end)
+end
+
+--- Runs `summary`, an effect, before the sink and again after it, and ends
+--- with `{ value, f(before, after) }`. The leftover stays. A failure of
+--- either run of `summary` fails the sink (Sink.ts 2391).
+---@param sink leffect.Sink
+---@param summary leffect.Effect
+---@param f fun(start: any, finish: any): any
+---@return leffect.Sink
+function Sink.summarized(sink, summary, f)
+  checkSink(sink, "Sink.summarized")
+  checkEffect(summary, "Sink.summarized")
+  checkFunction(f, "Sink.summarized")
+  return summarized(sink, summary, f)
+end
+
+local function elapsed(start, finish)
+  return Duration.nanos(finish - start)
+end
+
+---@param sink leffect.Sink
+---@return leffect.Sink
+local function withDuration(sink)
+  return summarized(sink, Clock.monotonicTimeNanos, elapsed)
+end
+
+--- Ends with `{ value, duration }`: the time from before the first pull to
+--- the end, on the Clock's monotonic clock, as a Duration. The leftover
+--- stays (Sink.ts 2431).
+---@param sink leffect.Sink
+---@return leffect.Sink
+function Sink.withDuration(sink)
+  checkSink(sink, "Sink.withDuration")
+  return withDuration(sink)
+end
+
+--- Drains, and ends with the time it took, as a Duration (Sink.ts 2443).
+Sink.timed = mapEnd(withDuration(Sink.drain), function(e)
+  return { e[1][2], e[2] }
+end)
+
+-- Sink extras: queues, effects and services (§107.8) --------------------------
+
+--- Offers each chunk to the queue, and ends the queue with Done at the end
+--- (v4's `endUnsafe`). A failure of the stream leaves it open (Sink.ts 531).
+---@param queue leffect.Queue
+---@return leffect.Sink
+function Sink.fromQueue(queue)
+  if not Queue.isQueue(queue) then
+    error("Sink.fromQueue: expected a Queue, got " .. describe(queue), 2)
+  end
+  local function offerAll(chunk)
+    return Queue.offerAll(queue, chunk)
+  end
+  return make(function(upstream)
+    return catchDone(forever(flatMap(upstream, offerAll), true), function()
+      Queue.finishUnsafe(queue)
+      return endVoid
+    end)
+  end)
+end
+
+--- Publishes each chunk's elements to the PubSub, which stays open at the
+--- end (Sink.ts 556).
+---@param pubsub leffect.PubSub
+---@return leffect.Sink
+function Sink.fromPubSub(pubsub)
+  if not PubSub.isPubSub(pubsub) then
+    error("Sink.fromPubSub: expected a PubSub, got " .. describe(pubsub), 2)
+  end
+  return forEachArray(function(chunk)
+    return PubSub.publishAll(pubsub, chunk)
+  end)
+end
+
+--- Ends with the end `{ value, leftover }` that the effect succeeds with,
+--- without pulling (Sink.ts 499).
+---@param effect leffect.Effect An effect of an end.
+---@return leffect.Sink
+function Sink.fromEffectEnd(effect)
+  checkEffect(effect, "Sink.fromEffectEnd")
+  return fromEffectEnd(effect)
+end
+
+-- leffect.stream requires this module, so it is required on first use.
+local Stream
+
+local function wrap(a)
+  return { a }
+end
+
+--- `f(stream)` returns an effect: the sink runs it on its upstream as a
+--- stream, with the run's scope as `Scope`, and ends with its value. The
+--- unused rest of a chunk is lost, as in v4 (Sink.ts 366).
+---@param f fun(stream: leffect.Stream): leffect.Effect
+---@return leffect.Sink
+function Sink.make(f)
+  checkFunction(f, "Sink.make")
+  return make(function(upstream, scope)
+    Stream = Stream or require("leffect.stream")
+    local effect = f(Stream.fromPull(exitSucceed(upstream)))
+    if not core.isEffect(effect) then
+      error("Sink.make: f must return an effect, got " .. describe(effect), 0)
+    end
+    return Scope.provide(map(effect, wrap), scope)
+  end)
+end
+
+--- Provides the context to the sink's effect, and so to the stream's pulls
+--- under `Stream.run`, as in v4 (Sink.ts 2457).
+---@param sink leffect.Sink
+---@param context leffect.Context
+---@return leffect.Sink
+function Sink.provideContext(sink, context)
+  checkSink(sink, "Sink.provideContext")
+  if not Context.isContext(context) then
+    error("Sink.provideContext: expected a Context, got " .. describe(context), 2)
+  end
+  return transformEffect(sink, function(effect)
+    return Effect.provideContext(effect, context)
+  end)
+end
+
+--- Provides `service` under `key` to the sink's effect, and so to the
+--- stream's pulls under `Stream.run`, as in v4 (Sink.ts 2506).
+---@param sink leffect.Sink
+---@param key leffect.Context.Key
+---@param service any
+---@return leffect.Sink
+function Sink.provideService(sink, key, service)
+  checkSink(sink, "Sink.provideService")
+  if not Context.isKey(key) then
+    error("Sink.provideService: expected a key, got " .. describe(key), 2)
+  end
+  return transformEffect(sink, function(effect)
+    return Effect.provideService(effect, key, service)
+  end)
+end
+
 -- Methods ---------------------------------------------------------------------
 
 for _, name in ipairs({
@@ -1067,6 +1594,15 @@ for _, name in ipairs({
   "catchCause",
   "onExit",
   "ensuring",
+  "mapInputArray",
+  "mapInputArrayEffect",
+  "mapEnd",
+  "mapEffectEnd",
+  "mapLeftover",
+  "summarized",
+  "withDuration",
+  "provideContext",
+  "provideService",
 }) do
   methods[name] = Sink[name]
 end

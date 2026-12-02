@@ -52,6 +52,7 @@ return {
   Semaphore = require("leffect.semaphore"),
   Sink = require("leffect.sink"),
   Stream = require("leffect.stream"),
+  SubscriptionRef = require("leffect.subscriptionref"),
   SynchronizedRef = require("leffect.synchronizedref"),
   Take = require("leffect.take"),
   Tracer = require("leffect.tracer"),

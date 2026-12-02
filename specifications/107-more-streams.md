@@ -92,12 +92,12 @@ as v4's `onHalt` does.
 
 | Function | Semantics |
 |---|---|
-| `Stream.broadcastN(stream, n, options)` | An effect that needs a Scope. It starts the stream at once into a PubSub of takes and succeeds with a list of `n` streams, each subscribed from the start, so each sees every chunk. `capacity` counts chunks (Stream.ts 15763). |
+| `Stream.broadcastN(stream, options)` | An effect that needs a Scope. It starts the stream at once into a PubSub of takes and succeeds with a list of `options.n` streams, each subscribed from the start, so each sees every chunk. `capacity` counts chunks (Stream.ts 15763). |
 | `Stream.broadcast(stream, options)` | The same with one stream, which subscribes when it runs: a run that starts late misses the chunks before it, unless `replay` is set (Stream.ts 15962). |
-| `Stream.share(stream, options)` | A stream that starts `stream` at its first subscriber and shares it while any subscriber runs. When the last one ends, the source stops; a later subscriber starts it again. `idleTimeToLive` delays the stop (Stream.ts 16114). |
+| `Stream.share(stream, options)` | An effect that needs a Scope, and succeeds with a stream that starts `stream` at its first subscriber and shares it while any subscriber runs. When the last one ends, the source stops; a later subscriber starts it again. `idleTimeToLive` delays the stop (Stream.ts 16114). |
 | `Stream.groupBy(stream, f, options)` | `f(a)` is an effect of `{ key, value }`. Emits `{ key, stream }` for each new key; the values go to that key's stream. A fiber pulls the stream eagerly into a queue per group, of `bufferSize` (4096), so one full group holds back all. When the stream fails, the groups end, and only the outer stream fails. `idleTimeToLive` closes idle groups (Stream.ts 14883). |
 | `Stream.groupByKey(stream, f, options)` | `groupBy` with a plain key function, per chunk. |
-| `Stream.partition(stream, filter, options)` | An effect that needs a Scope, and succeeds with `{ passes, fails }`: two streams of the success and failure values of `filter(a)`, through queues of `capacity`, 16 by default. Both must be read, or the producer waits (Stream.ts 7043). |
+| `Stream.partition(stream, filter, options)` | An effect that needs a Scope, and succeeds with `{ passes, fails }`: two streams of the success and failure values of `filter(a)`, through queues of `capacity`, 16 by default. Both must be read, or the producer waits. A failure of the stream fails both (Stream.ts 7043). |
 | `Stream.partitionEffect(stream, filter, options)` | The same with an effectful filter; `capacity` defaults to 4096. |
 | `Stream.partitionQueue(stream, filter, options)` | Returns the two queues instead of streams. |
 
@@ -105,6 +105,14 @@ Keys are compared with `Equal.equals` and hashed with `Hash.hash`, as
 v4's `MutableHashMap` does (§44, §46). `share` and `groupBy` use v4's
 `RcRef` and `RcMap` for their time to live; Leffect has a private version
 of each, not the modules (§15).
+
+`share`'s source starts once its first subscriber has subscribed, so
+that subscriber sees it from the start. v4 forks the source at once, and
+the subscriber still comes first because v4 resumes it inline when the
+acquisition ends. Leffect's RcRef resumes its callers a tick later
+(decision 163), so the source behind `share` waits for the first
+subscription. Otherwise a source with elements ready at once would
+publish them to no one.
 
 ### 107.7 Group G: Do notation (5)
 
@@ -142,6 +150,22 @@ Option (§67), a field set to nil is absent from the table (§66.2).
 | `Sink.make(f)` | `f(stream)` returns an effect: the sink runs it on its upstream as a stream, and ends with its value. The unused rest of a chunk is lost, as in v4 (Sink.ts 366). |
 | `Sink.provideContext(sink, context)`, `provideService(sink, key, service)` | Provide to the sink's effect, and so to the stream it pulls under `Stream.run`, as in v4. |
 
+The ground truth (`m12-sinkmore.mjs`) pins more than the rows say:
+
+- `Sink.make` takes one function. v4's `Sink.make<In>()(f1, ..., fn)`
+  pipes the stream through several; in Lua, compose them in `f`. The
+  effect gets the run's scope, so its finalizers run when `Stream.run`
+  ends. Under `Stream.run`, a stream failure reaches the effect as
+  `Die(Done(cause))`; an effect that catches that defect swallows the
+  failure, and the run succeeds, as in v4. When `f` returns no effect,
+  the sink dies, as `Sink.unwrap` does.
+- `summarized` keeps the sink's leftover. A failing sink skips the second
+  summary, and a failure of either summary fails the sink.
+- `fromQueue` on a finished queue, and `fromPubSub` on a PubSub that is
+  shut down, drop the chunks and still drain the stream to its end.
+- `mapInputArray` and `mapInputArrayEffect` pass `f`'s chunk on as it is,
+  even when it is empty, as v4 does.
+
 ### 107.9 Group I: SubscriptionRef (24)
 
 A SubscriptionRef is a Ref whose changes are a stream (SubscriptionRef.ts;
@@ -159,6 +183,17 @@ Its functions are SynchronizedRef's, with the same names and semantics
 `updateAndGet`, `updateAndGetEffect`, `updateSome`, `updateSomeEffect`,
 `updateSomeAndGet` and `updateSomeAndGetEffect`. The `*Some` forms take
 functions that return an Option, as M8 gave SynchronizedRef (§69.3).
+
+Three points follow from the PubSub, and the ground truth
+(`m12-subref.mjs`) pins them:
+
+- A `*Some` form whose Option is `none` sets nothing and publishes
+  nothing. An update whose effect fails or is interrupted also publishes
+  nothing.
+- Setting the value it already holds publishes it again; nothing is
+  deduplicated.
+- The replay holds only the latest value, so a subscriber that starts late
+  gets the current value first, and none of the earlier ones.
 
 ## 108. Left out
 

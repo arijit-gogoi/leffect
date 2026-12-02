@@ -1295,6 +1295,108 @@ function Channel.repeat_(channel, schedule)
   end))
 end
 
+-- Below the cut line (specifications/107-more-streams.md §107) ---------------
+
+--- Runs the channel in a child scope; when it ends, closes that scope with a
+--- success and goes on with `f(leftover)`'s channel (Channel.ts 3103).
+---@param channel leffect.Channel
+---@param f fun(leftover: any): leffect.Channel
+---@return leffect.Channel
+function Channel.concatWith(channel, f)
+  return fromTransform(function(upstream, scope)
+    return core.sync(function()
+      local currentPull
+      local forked = Scope.forkUnsafe(scope)
+      local makePull = flatMap(channel.transform(upstream, forked), function(pull)
+        currentPull = catchDone(pull, function(leftover)
+          return flatMap(Scope.close(forked, exitVoid), function()
+            return flatMap(f(leftover).transform(upstream, scope), function(next)
+              currentPull = next
+              return next
+            end)
+          end)
+        end)
+        return currentPull
+      end)
+      return suspend(function()
+        return currentPull or makePull
+      end)
+    end)
+  end)
+end
+
+--- Builds `that` on the channel's pull, with the channel's failures hidden
+--- from `that` as defects and restored after it (Channel.ts 9402).
+---@param channel leffect.Channel
+---@param that leffect.Channel
+---@return leffect.Channel
+function Channel.pipeToOrFail(channel, that)
+  return fromTransform(function(upstream, scope)
+    return flatMap(channel.transform(upstream, scope), function(pull)
+      return map(
+        that.transform(Channel.upstreamFailureToDefect(pull), scope),
+        Channel.restoreUpstreamFailure
+      )
+    end)
+  end)
+end
+
+--- Runs `f(state, leftPull, rightPull)` at each pull, an effect of a pair
+--- `{ value, state2 }` (Channel.ts 3503). Ends when `f` fails with a Done.
+---@param left leffect.Channel
+---@param right leffect.Channel
+---@param initial fun(): any
+---@param f fun(state: any, pullLeft: leffect.Effect, pullRight: leffect.Effect): leffect.Effect
+---@return leffect.Channel
+function Channel.combine(left, right, initial, f)
+  return fromTransform(function(upstream, scope)
+    return flatMap(left.transform(upstream, scope), function(leftPull)
+      return map(right.transform(upstream, scope), function(rightPull)
+        local state = initial()
+        return suspend(function()
+          return map(f(state, leftPull, rightPull), function(pair)
+            state = pair[2]
+            return pair[1]
+          end)
+        end)
+      end)
+    end)
+  end)
+end
+
+--- Keeps the elements for which `predicate(element)` is true (Channel.ts
+--- 4083).
+---@param channel leffect.Channel
+---@param predicate fun(element: any): boolean
+---@return leffect.Channel
+function Channel.filter(channel, predicate)
+  return fromTransform(function(upstream, scope)
+    return map(channel.transform(upstream, scope), function(pull)
+      local loop
+      loop = flatMap(pull, function(element)
+        if predicate(element) then
+          return exitSucceed(element)
+        end
+        return loop
+      end)
+      return loop
+    end)
+  end)
+end
+
+--- Runs `f(leftover)` when the channel ends, and ends with its value
+--- (Channel.ts 2264).
+---@param channel leffect.Channel
+---@param f fun(leftover: any): leffect.Effect
+---@return leffect.Channel
+function Channel.mapDoneEffect(channel, f)
+  return Channel.transformPull(channel, function(pull)
+    return exitSucceed(catchDone(pull, function(leftover)
+      return flatMap(f(leftover), Cause.done)
+    end))
+  end)
+end
+
 -- Callbacks -------------------------------------------------------------------
 
 --- At the first pull: a queue, closed with the scope, and `f(queue)` forked in

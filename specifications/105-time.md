@@ -137,8 +137,11 @@ at 700, give `[[1,2,3]]` at 200, `[[4,5,6]]` at 500 and `[[7]]` at 700.
 
 **`Stream.aggregate(stream, sink)`** is `aggregateWithin` with
 `Schedule.forever`. Its timer of 0 fires as soon as an aggregate gets
-input, so each chunk of the stream becomes about one aggregate:
-`aggregate(Sink.sum)` on `[1,2],[3],[4,5]` gives `[3]`, `[3]`, `[9]`.
+input, so each chunk of a timed stream becomes one aggregate. On a
+synchronous stream it races the producer: v4, which resumes the sink
+inline, gives `[3]`, `[3]`, `[9]` for `aggregate(Sink.sum)` on
+`[1,2],[3],[4,5]`; Leffect, whose wakeups are scheduled, gives `[15]`
+(decision 163).
 
 **`Stream.transduce(stream, sink)`** (Stream.ts 15327) runs the sink
 again and again, with no fiber, and emits each result:
