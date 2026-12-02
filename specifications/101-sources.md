@@ -81,6 +81,12 @@ v4 starts `f` immediately. Leffect starts it on the next tick (decision
 163). Values and their order are the same, since the consumer waits
 on the queue; so are the chunks, unless `f` offers across ticks.
 
+`f`'s `Scope` is a child of the stream's scope, added before `f`'s fiber.
+So when the stream's scope closes, `f`'s fiber is interrupted first, and
+what `f` acquired is released after. v4 gives `f` the stream's scope
+itself; it gets the same order for what `f` acquires before its first
+wait, since its fiber starts at once.
+
 | Function | Semantics |
 |---|---|
 | `Stream.fromQueue(queue)` | Each pull takes everything in the queue, waiting for at least one. The queue's end ends the stream, and its failure fails it. A queue that is shut down interrupts the stream. The stream doesn't end or shut down the queue (Stream.ts 1190). |

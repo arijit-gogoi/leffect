@@ -15,6 +15,7 @@
 --- §33.2). Waiting offers are moved in, in order, when room frees.
 
 local Cause = require("leffect.cause")
+local Pull = require("leffect.pull")
 local Waitlist = require("leffect.waitlist")
 local core = require("leffect.core")
 local runtime = require("leffect.runtime")
@@ -112,26 +113,14 @@ local function normalize(n)
   return floor(n)
 end
 
+local filterDone = Pull.filterDone
+
 --- Whether `cause` is a normal end: a Done failure, and no other failure or
---- defect (v4's `filterDone`).
+--- defect (`Pull.filterDone` succeeds, specifications/99-stream.md §99.1).
 ---@param cause leffect.Cause
 ---@return boolean
 local function isDoneCause(cause)
-  local done = false
-  local reasons = cause.reasons
-  for i = 1, #reasons do
-    local reason = reasons[i]
-    local tag = reason._tag
-    if tag == "Fail" then
-      if not Cause.isDone(reason.error) then
-        return false
-      end
-      done = true
-    elseif tag == "Die" then
-      return false
-    end
-  end
-  return done
+  return filterDone(cause)._tag == "Success"
 end
 
 -- The buffer ----------------------------------------------------------------

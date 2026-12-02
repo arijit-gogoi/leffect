@@ -33,6 +33,7 @@
 local Equal = require("leffect.equal")
 local Format = require("leffect.format")
 local Hash = require("leffect.hash")
+local core = require("leffect.core")
 
 local getmetatable, ipairs, pairs, pcall, rawget, setmetatable, tostring, type =
   getmetatable, ipairs, pairs, pcall, rawget, setmetatable, tostring, type
@@ -552,6 +553,20 @@ end
 ---@return boolean
 function Cause.isDone(value)
   return getmetatable(value) == DoneMT
+end
+
+local DONE_EXIT = core.exitFailCause(Cause.fail(DONE))
+
+--- An effect that fails with `Cause.Done(value)`: how a pull says that
+--- nothing is left (specifications/99-stream.md §99.1, 4.1.5's `Cause.done`).
+--- Without a value it returns one shared effect.
+---@param value any
+---@return leffect.Effect
+function Cause.done(value)
+  if value == nil then
+    return DONE_EXIT
+  end
+  return core.exitFailCause(Cause.fail(Cause.Done(value)))
 end
 
 --- The defect `Effect.runSync` dies with when the effect doesn't finish

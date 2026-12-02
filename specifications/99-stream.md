@@ -285,8 +285,9 @@ failure of the stream that isn't a Done becomes a defect, `Die` with
 `Cause.Done(cause)` as its value. The sink's typed handlers (`Sink.catch`,
 `Sink.orElse`, `Sink.mapError`) skip a defect. After the sink ends,
 `restoreUpstreamFailure` (Channel.ts 9517) turns such a defect back into
-the stream's own cause. `Sink.catchCause` does see it, as v4's does
-(§106.4).
+the stream's own cause. `Sink.catchCause` gets the defect in its cause,
+but passes such a cause through, and `Sink.onExit` sees an interrupt,
+as v4's do (§106.4, `m12-sink.out`).
 
 ### 100.4 `toPull`
 

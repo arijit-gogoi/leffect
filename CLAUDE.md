@@ -45,10 +45,10 @@ services/layers. Effect TS's behavior is the reference: when in doubt, match it.
 src/leffect/
   init.lua          -- public entry: Cause, Clock, Console, Context, Deferred,
                     -- Duration, Effect, Equal, Exit, Fiber, Hash, Latch, Layer,
-                    -- LogLevel, Logger, Option, PubSub, Queue, Random, Ref,
-                    -- References, Result, Schedule, Schema, SchemaGetter,
+                    -- LogLevel, Logger, Option, PubSub, Pull, Queue, Random,
+                    -- Ref, References, Result, Schedule, Schema, SchemaGetter,
                     -- SchemaIssue, SchemaTransformation, Scope, Semaphore,
-                    -- SynchronizedRef, Tracer, run
+                    -- Sink, Stream, SynchronizedRef, Take, Tracer, run
   core.lua          -- effect representation: shared metatable, op names, primitives
   effect.lua        -- public API: constructors, combinators, runners
   exit.lua
@@ -78,6 +78,11 @@ src/leffect/
   schemagetter.lua, schematransformation.lua -- getters and transformations
   schemaast.lua     -- internal: nodes, flip, toType, union candidates
   schemaparser.lua  -- internal: the parser, and runners that fail with issues
+  stream.lua        -- Stream: sources, operators, runners
+  sink.lua          -- Sink: the consumers a stream runs into
+  pull.lua, take.lua -- Pull's Done helpers, and Take
+  channel.lua       -- internal: channels, the machinery under Stream and Sink
+  effectextra.lua   -- internal: Effect combinators the stream modules share
   scheduler/test.lua
   scheduler/luv.lua -- luv adapter; luv is optional
 spec/               -- busted specs

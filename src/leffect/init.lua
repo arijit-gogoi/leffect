@@ -37,6 +37,7 @@ return {
   Logger = require("leffect.logger"),
   Option = require("leffect.option"),
   PubSub = require("leffect.pubsub"),
+  Pull = require("leffect.pull"),
   Random = require("leffect.random"),
   Queue = require("leffect.queue"),
   Ref = require("leffect.ref"),
@@ -49,7 +50,10 @@ return {
   SchemaTransformation = require("leffect.schematransformation"),
   Scope = require("leffect.scope"),
   Semaphore = require("leffect.semaphore"),
+  Sink = require("leffect.sink"),
+  Stream = require("leffect.stream"),
   SynchronizedRef = require("leffect.synchronizedref"),
+  Take = require("leffect.take"),
   Tracer = require("leffect.tracer"),
   --- Runs an effect from an `Effect.gen` body; the same function the body
   --- gets as its argument.
