@@ -12,7 +12,7 @@ and `spec/cause_pretty_spec.lua` (§77.1), and in `spec/format_spec.lua`
 **Ground truth.** As in M7 and M8 (decisions 97 and 109): run each case under
 Node against `effect@4.1.5`, and write v4's results into the spec. The
 draft's results come from `%TEMP%/v4scripts/log.mjs` (output in `log.out`),
-`lg2.mjs`, `tag.mjs` and `unh.mjs`. Where v4 and this design disagree, v4
+`lg2.mjs`, `tag.mjs`, `tag2.mjs` and `unh.mjs`. Where v4 and this design disagree, v4
 wins, and the design is corrected first.
 
 **Stable text.** Fiber ids come from a global counter, so specs read the id
@@ -80,6 +80,9 @@ any time zone. They capture output with a provided Console.
   with `name`, interrupts alone with and without a fiber id, a Fail with an
   Interrupt, two Fails, a Die and a Fail, a nested `cause`, and a table with
   `__tostring`. Also `0`, which gives `Error: 0` (decision 121).
+- Data values keep the name `Error`: `fail(Option.some(1))` gives
+  `Error: some(1)`, and `fail(Result.fail("e"))` gives `Error: failure("e")`,
+  as under Node (`tag2.mjs`).
 - A Die with a trace: the first line, then the trace.
 - Leffect's `NoSuchElementError` prints as `NoSuchElementError: ...`.
 
@@ -177,7 +180,9 @@ big." These choices were made here, for the user's approval.
 120. **Non-string log values print through `leffect.format`** (§76.2), as
     decision 103 planned. Node's `util.inspect` text is not reproduced.
 121. **`Cause.pretty` reads Lua values the Lua way** (§77.1):
-    - a tagged table is named by its `_tag`, as v4's `Data.TaggedError` is;
+    - a tagged table is named by its `_tag`, as v4's `Data.TaggedError` is,
+      unless it prints with `__tostring` and has no `message`, as Option
+      and Result do;
     - only nil and false are "unknown errors";
     - a Die's traceback is printed where v4 prints the stack.
 122. **A nil annotation removes the key** (§75.2). A Lua table can't hold

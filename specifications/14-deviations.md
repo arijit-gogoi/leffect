@@ -114,8 +114,8 @@ Everything else follows 4.1.5:
   `runFork`, save a tick. They are safe under invariant 1 only when no loop is
   running. Skip them until a benchmark asks for them.
 - **Fiber-aware tracebacks:** M1 gives Lua tracebacks for defects only.
-  Annotating causes with the fork site or span is tracing work, which is Later
-  in CLAUDE.md, not M3 (decision 47).
+  Annotating causes with the fork site or span is tracing work, which is M10
+  in CLAUDE.md (decision 113).
 - **Coroutine cleanup (M2):** whether to `coroutine.close` abandoned gen
   coroutines on 5.4. It isn't needed for correctness (no `<close>` variables in
   the common subset). Leave it out unless memory profiling says otherwise.

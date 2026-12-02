@@ -177,14 +177,19 @@ A block starts with `<name>: <message>`:
   `Error: 0` (decision 121).
 - A string gives `Error: <string>`. A number or true gives `Error:` and its
   `leffect.format` text.
-- A table's name is its `name` field if that is a string, else its `_tag`
-  field if that is a string, else `Error`. Its message is its `message`
+- A table's name is its `name` field if that is a string. Else it is its
+  `_tag` field, when that is a string and the table has a string `message`
+  or no `__tostring`. Else it is `Error`. Its message is its `message`
   field if that is a string. Else, if its metatable has `__tostring`, the
   message is `tostring(v)`; if that raises, the next rule applies. Else it is
   the table's `leffect.format` text. So `{ _tag = "NotFound", message = "no
   user" }` gives `NotFound: no user`, and `{ _tag = "NotFound" }` gives
   `NotFound: {"_tag":"NotFound"}`. `{ a = 1 }` gives `Error: {"a":1}`, and
   `{ name = "MyErr", message = "m" }` gives `MyErr: m`, as under Node.
+- So Leffect's data values keep the name `Error`. They have a `_tag` but no
+  `message`, and they print with `__tostring`: under Node,
+  `fail(Option.some(1))` gives `Error: some(1)`, and `fail(Result.fail("e"))`
+  gives `Error: failure("e")`.
 - A function, thread or userdata gives `Error:` and its format text.
 
 v4 names a block by `_tag` only for its `Data.TaggedError` class (Node:
@@ -216,7 +221,9 @@ console needs only the functions that its loggers call.
 with one space. Strings print as they are, and other values through
 `leffect.format`. Nil arguments count, through `select("#", ...)`. It writes
 the line and `"\n"` to `io.stdout` for `log`, `info` and `debug`, and to
-`io.stderr` for `error`, `warn` and `trace`, as Node does.
+`io.stderr` for `error`, `warn` and `trace`, as Node does. It reads
+`io.stdout` and `io.stderr` at each call, not once when the module loads,
+so a program or a spec that replaces them is followed.
 
 A host without useful standard streams provides its own console:
 `Effect.provideService(eff, Console.Console, myConsole)`, or
