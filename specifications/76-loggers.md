@@ -249,9 +249,11 @@ M9 logger calls them.
 - a string gives its JSON string;
 - a table whose metatable has `__tostring` gives the JSON string of its
   text;
-- a list, by `leffect.format`'s list rule, gives `[...]`. An item that is
-  nil, a function, a thread, a userdata or a table already being printed
-  gives `null`. An empty table gives `[]`;
+- a list gives `[...]`. A list is a table with a field `n` whose other
+  keys are whole numbers from 1 to `n`, holes allowed, as log messages are;
+  or else a table that `leffect.format`'s list rule reads as one. An item
+  that is nil, a function, a thread, a userdata or a table already being
+  printed gives `null`. An empty table gives `[]`;
 - any other table gives `{"k":v}`, in `leffect.format`'s key order. A key
   that isn't a string is printed as the string of its format text. A pair
   whose value is a function, thread or userdata, or a table already being

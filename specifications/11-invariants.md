@@ -105,11 +105,11 @@ Each of these becomes at least one spec.
     `Duration.divide`, `toNanos` or `fromInput` gives `some(x)`, the unsafe
     form gives `x`; `Queue.poll` takes what `takeUnsafe` would (§69.3,
     §70.1).
-40. **Logging never changes a result** (M9 design). A log effect
+40. **Logging never changes a result** (M9). A log effect
     succeeds with nil, or dies when a logger raises. Annotations, spans and
     loggers set for a region end with it (§74.3, §75).
-41. **A message below the minimum costs nothing** (M9 design). No
+41. **A message below the minimum costs nothing** (M9). No
     logger is called, and the clock is not read (§74.3).
-42. **Log state follows the context** (M9 design). Levels,
+42. **Log state follows the context** (M9). Levels,
     annotations, spans, loggers and the Console are References. A region
     changes them, and a forked child starts with its parent's (§74.1).

@@ -94,7 +94,8 @@ any time zone. They capture output with a provided Console.
 - The six effects call the provided console; `consoleWith` passes it.
 
 **JSON** (§77.3, below the cut line)
-- Each rule of §77.3, including NaN, a list with a nil hole, an empty table,
+- Each rule of §77.3, including NaN, a list with `n` and a nil hole, an
+  empty table,
   a dropped function, a circular table, and a key that isn't a string.
 
 **Invariants:** 40 to 42 (§11).

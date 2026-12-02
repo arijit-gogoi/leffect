@@ -72,13 +72,13 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | `all` on a record (M8) | `Option.all` and `Result.all` read a record in insertion order | Sorted key order | As `Effect.all` (§22.3, §67). |
 | ISO nanoseconds (M8) | `fromIso` and `formatIso` work in `bigint` nanoseconds | Floats, exact to 2^53 ns, about 104 days. `formatIso` splits a `Millis` value in whole milliseconds, so it stays exact there | Lua has no bigint (§70.1, §71). |
 | `Schedule.identity` (M7) | A function that returns the schedule | The schedule itself | The function exists for TypeScript's types (§61.1). |
-| Default loggers (M9 design) | `defaultLogger` and `tracerLogger` | `defaultLogger` until M10 | Tracing is M10 (decision 113). With no span, `tracerLogger` prints nothing, so the output is the same (§76.6). |
-| Logger `date` (M9 design) | A `Date` | Milliseconds since the Unix epoch | Lua has no `Date` (decision 117). |
-| Log levels on the fiber (M9 design) | Cached on the fiber (`fiberCached`) | Read from the context at each log call | One lookup; the fiber stays unchanged (decision 116). |
-| Annotation order (M9 design) | Insertion order | Sorted key order; `formatJson`'s top level keeps v4's order | Lua tables have no order (§76.3, decision 119). |
-| Log values (M9 design) | `console.log` prints non-strings with `util.inspect` | `leffect.format` text | The same text on both runtimes (§76.2, decision 120). |
-| `Cause.pretty` (M9 design) | A plain object is named `Error`; every JavaScript falsy value is an unknown error; the JavaScript stack | A tagged table is named by its `_tag`; only nil and false are unknown errors; the Lua traceback | Tagged tables play the role of `Data.TaggedError` (§77.1, decision 121). |
-| Nil annotation (M9 design) | The key stays, with `undefined` | The key is removed | A Lua table can't hold nil (§75.2, decision 122). |
+| Default loggers (M9) | `defaultLogger` and `tracerLogger` | `defaultLogger` until M10 | Tracing is M10 (decision 113). With no span, `tracerLogger` prints nothing, so the output is the same (§76.6). |
+| Logger `date` (M9) | A `Date` | Milliseconds since the Unix epoch | Lua has no `Date` (decision 117). |
+| Log levels on the fiber (M9) | Cached on the fiber (`fiberCached`) | Read from the context at each log call | One lookup; the fiber stays unchanged (decision 116). |
+| Annotation order (M9) | Insertion order | Sorted key order; `formatJson`'s top level keeps v4's order | Lua tables have no order (§76.3, decision 119). |
+| Log values (M9) | `console.log` prints non-strings with `util.inspect` | `leffect.format` text | The same text on both runtimes (§76.2, decision 120). |
+| `Cause.pretty` (M9) | A plain object is named `Error`; every JavaScript falsy value is an unknown error; the JavaScript stack | A tagged table is named by its `_tag`; only nil and false are unknown errors; the Lua traceback | Tagged tables play the role of `Data.TaggedError` (§77.1, decision 121). |
+| Nil annotation (M9) | The key stays, with `undefined` | The key is removed | A Lua table can't hold nil (§75.2, decision 122). |
 
 Everything else follows 4.1.5:
 - frames and `onPop`/`contAll`;
@@ -104,7 +104,7 @@ Everything else follows 4.1.5:
 
 ## 15. Open questions
 
-- **Unhandled failures in daemon fibers:** closed by the M9 design. v4
+- **Unhandled failures in daemon fibers:** closed by M9. v4
   4.1.5 doesn't log them, and Leffect stays silent too: the exit stays on the
   fiber (§76.6).
 - **Ending on an interrupt cause:** should `runFork`'s top-level observer
