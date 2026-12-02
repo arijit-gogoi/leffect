@@ -23,7 +23,8 @@ the items below the cut line included. The M9 design (Part IX, §74–§80)
 was drafted and approved on 2026-12-02, and M9 was built the same day,
 the items below the cut line included. The M10 design (Part X, §81–§87)
 was drafted and approved on 2026-12-02, and M10 was built the same day,
-the items below the cut line included.
+the items below the cut line included. The M11 design (Part XI, §88–§98)
+was drafted on 2026-12-02.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are
@@ -215,3 +216,24 @@ deviations, and §87 the decisions taken on the user's behalf.
 | [81-tracing.md](81-tracing.md) | §81 Tracing: the model, §82 Making a span |
 | [83-spans.md](83-spans.md) | §83 The Effect functions, §84 tracerLogger, Layer and Effect.fn |
 | [85-m10-plan.md](85-m10-plan.md) | §85 Specs for M10, §86 Implementation order, §87 Decisions |
+
+### Part XI: M11
+
+Part XI designs M11: Schema. It follows 4.1.5's `Schema.ts`,
+`SchemaAST.ts`, `SchemaParser.ts`, `SchemaIssue.ts`, `SchemaGetter.ts` and
+`SchemaTransformation.ts`, and the parser in
+`internal/schema/interpreter.ts`. Schema needs no Later module. A schema
+decodes a value, encodes it back through its transformations, and reports
+issues with v4's messages. Lua's one nil, its one kind of table and its
+byte strings set rules of their own (§88.5). Below the cut line are more
+checks, defaults, tagged structs, the rest forms, and the Option and
+Result schemas. §95 lists what is left out, §14 the deviations, and §98
+the decisions taken on the user's behalf.
+
+| File | Sections |
+|---|---|
+| [88-schema.md](88-schema.md) | §88 Schema: the model, §89 Decoding and encoding |
+| [90-schemas.md](90-schemas.md) | §90 The schemas, §91 Checks |
+| [92-transformations.md](92-transformations.md) | §92 Transformations, §93 Issues and messages |
+| [94-more-schemas.md](94-more-schemas.md) | §94 Below the cut line, §95 Left out |
+| [96-m11-plan.md](96-m11-plan.md) | §96 Specs for M11, §97 Implementation order, §98 Decisions |

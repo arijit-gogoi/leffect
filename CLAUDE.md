@@ -137,7 +137,13 @@ specifications/     -- the runtime design, one file per topic
   relatives on Effect; the tracer References; `tracerLogger`, which joins
   the default loggers; below the cut line, the `Layer` span functions and
   `Effect.fn`.
-- **Later:** Stream, Schema, STM, platform modules.
+- **M11, Schema:** schemas and their AST; decoding and encoding, with the
+  runners and `SchemaError`; the primitive, literal, struct, tuple, array,
+  record and union schemas; checks; transformations with `SchemaGetter` and
+  `SchemaTransformation`; `SchemaIssue` and its default formatter; below
+  the cut line, more checks, defaults, tagged structs, the rest forms, and
+  the Option and Result schemas.
+- **Later:** Stream, STM, platform modules.
 
 ## Reference
 
@@ -172,6 +178,9 @@ specifications/     -- the runtime design, one file per topic
   - Part X (files `81`–`85`) covers M10: tracing, spans,
     `tracerLogger`, and the M10 spec list. The user approved it on
     2026-12-02.
+  - Part XI (files `88`–`96`) covers M11: Schema, its checks,
+    transformations and issues, and the M11 spec list. Drafted on
+    2026-12-02, awaiting approval.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of
