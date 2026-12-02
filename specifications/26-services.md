@@ -44,8 +44,9 @@ Leffect tracks v4, so these are its only kinds of key (decisions 31 and 32).
 | `Context.mergeAll(...)` | The same for any number of contexts. Later ones win. |
 | `Context.isContext(x)`, `Context.isKey(x)`, `Context.isReference(x)` | Type checks. |
 
-In v4, `Context.getOption` and `Effect.serviceOption` return an Option. They
-wait for an Option type (§15), as `timeoutOption` does.
+In v4, `Context.getOption` and `Effect.serviceOption` return an Option. M3
+left them out for want of an Option type; M8 adds both, with
+`Context.addOrOmit` (§69.1, §69.2).
 
 ### 26.2 Keys
 

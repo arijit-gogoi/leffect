@@ -12,7 +12,7 @@ The first draft was checked against v4's source (`effect-smol` `main` @
 1. `timeout` raced on `raceAll`, so an effect that failed before the deadline
    was ignored until the sleep won. It now uses `raceFirst`, like v4's
    `timeoutOrElse` (3617–3644), and fails with `TimeoutError`, like v4's
-   `timeout` (3647–3667). `timeoutOption` waits for an Option type (§8.1).
+   `timeout` (3647–3667). `timeoutOption` waited for an Option type (§8.1); M8 added it (§69.1).
 2. `raceAll` waited inside `uninterruptibleMask` without `restore`, so the
    racing fiber couldn't be interrupted until a racer finished. It now has
    v4's shape: an interruptible wait whose canceler interrupts the racers

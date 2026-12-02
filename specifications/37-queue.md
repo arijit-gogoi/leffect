@@ -162,5 +162,5 @@ message (the `capacity <= 0` branches in v4). Capacity 0 is below the cut line
     types.
   - v4's `flush` and `flushUnsafe` force its deferred wake task (§33.4),
     which Leffect doesn't have.
-  - `poll` returns an Option, so it waits for an Option type (§15).
-    `takeUnsafe` covers the same need.
+  - `poll` returns an Option. M8 adds it (§69.3); `takeUnsafe` keeps
+    returning an Exit or nil.

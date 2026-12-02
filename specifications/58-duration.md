@@ -129,11 +129,9 @@ their first argument, and `clamp` gives the bound, as v4's `Order` helpers
 do.
 
 **Left out** (decisions 89 and 96):
-- `fromInput`, `toNanos` and `divide` return an `Option`. M4 left out such
-  functions until Leffect has an Option type (§15). Their unsafe forms are
-  here.
-- `fromIso` and `formatIso` return an `Option` too, and have no unsafe form.
-  They wait for Option.
+- `fromInput`, `toNanos` and `divide` return an `Option`, and `fromIso` and
+  `formatIso` too. M7 left them out for want of an Option type; M8 adds all
+  five (§70.1).
 - `ReducerSum`, `CombinerMax` and `CombinerMin` need v4's `Reducer` and
   `Combiner` modules, which Leffect doesn't have.
 - `toJSON` and Node's inspect hook have no Lua counterpart.

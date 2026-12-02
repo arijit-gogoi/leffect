@@ -214,9 +214,9 @@ effect, so a map that returns `Exit.succeed(x)` emits `x`, as in v4.
 
 **`concat`.** When `self` is done, `other` starts at the same `now` and input.
 v4 builds `concat` from `concatResult`, which tags each output with the side
-it came from, then merges the tags away. Leffect has no Result type. So
-`concat` emits the outputs directly, and `concatResult` is left out
-(decision 96).
+it came from, then merges the tags away. M7 had no Result type, so `concat`
+emits the outputs directly. M8 adds `concatResult` on top of `concat`
+(§70.2).
 
 **`max` and `min`.** `schedules` is a list. An empty list raises, where v4's
 types forbid it (§14's argument checks). A failure of any step fails the

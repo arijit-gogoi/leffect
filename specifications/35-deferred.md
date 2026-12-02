@@ -45,8 +45,8 @@ end)
 - **`into` runs `effect` interruptibly,** and completes `d` uninterruptibly
   (`uninterruptibleMask`, Deferred.ts 934). If `effect` is interrupted, `d`
   completes with the interrupt cause.
-- **`poll` waits.** v4's `Deferred.poll` returns an Option, so it waits for an
-  Option type (§15).
+- **`poll` (M8).** v4's `Deferred.poll` returns an Option: `none()`, then
+  `some` of the effect the Deferred holds (§69.3).
 - **The MemoMap uses this Deferred.** It replaces the MemoMap's internal one
   (§27.4). v4's MemoMap uses `Deferred.makeUnsafe`, `doneUnsafe` and `await`
   (Layer.ts 247–464).

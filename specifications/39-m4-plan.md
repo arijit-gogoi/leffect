@@ -334,7 +334,7 @@ approved".
     as M2's result lists do (§33.5).
 58. **Functions that take or return an Option wait for an Option type,** as
     M3's accessors do (decision 36). `Queue.takeUnsafe` returns an Exit or
-    nil (§33.5).
+    nil (§33.5). M8 added them (§69.3).
 59. **`Ref.modify`'s `f` returns two values,** and returning fewer is a defect
     (§34). `SynchronizedRef.modifyEffect`'s effect succeeds with a pair.
 60. **Argument checks** (§33.5):

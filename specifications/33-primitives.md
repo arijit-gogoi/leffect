@@ -143,8 +143,8 @@ Waiters wait in an ordered line.
   `offerAll` takes, has a field `n`, like M2's result lists (§14).
   - `offerAll` reads `n`, and falls back to `#` when there is none.
   - A list that a function returns always has `n`.
-- **Options.** v4 functions that take or return an Option wait for an Option
-  type (§15), like M3's accessors.
+- **Options.** M4 left out the v4 functions that take or return an Option,
+  like M3's accessors. M8 adds them (§69.3).
   - Where v4 also has a variant that returns an Exit or `undefined`, Leffect
     keeps that variant.
   - So `Queue.takeUnsafe` returns an Exit, or nil when nothing is ready.

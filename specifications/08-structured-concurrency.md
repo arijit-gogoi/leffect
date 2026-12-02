@@ -88,8 +88,9 @@ end
   `raceFirst` matters here. Under `raceAll`, an effect
   that fails before the deadline would be ignored, and the race would wait out
   the sleep.
-- `timeoutOption` waits for an Option type: `nil` can't tell a timeout from a
-  successful `nil`.
+- `timeoutOption` waited for an Option type, because `nil` can't tell a
+  timeout from a successful `nil`. M8 adds it: `some(a)` in time, `none()`
+  on a timeout (§69.1).
 
 Because the losers are awaited, a timeout returns only after the timed-out
 work has finished its cleanup. This matches Effect.

@@ -259,7 +259,7 @@ unless you have a reason not to." These choices were made here. On
     with another metatable raises, where v4 would decode it as `zero`.
 89. **Functions that return an Option are left out** (§58.3): `fromInput`,
     `toNanos`, `divide`, `fromIso` and `formatIso`. This follows M4's rule.
-    They join §15's Option list.
+    They join §15's Option list. M8 added them (§70.1).
 
     The other choice: return nil for none. It is natural in Lua, but adding
     an Option type later would change their results.

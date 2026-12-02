@@ -38,9 +38,10 @@ end, { concurrency = 4 })
 - **A Ref may hold nil** (§33.5).
 - **A Ref is not an effect.** In 4.1.5, `Ref` doesn't extend `Effect`.
   `run(ref)` dies with "Not a valid effect".
-- **Option variants wait.** v4's `getAndUpdateSome`, `updateSome`,
+- **Option variants (M8).** v4's `getAndUpdateSome`, `updateSome`,
   `updateSomeAndGet` and `modifySome` take a function that returns an Option.
-  They wait for an Option type (§15).
+  M8 adds them (§69.3). `modifySome`'s `f` returns two values, as `modify`'s
+  does.
 
 ### 34.1 SynchronizedRef
 
@@ -63,5 +64,5 @@ one at a time.
 - **`modifyEffect`'s pair.** An effect succeeds with one value, so v4's tuple
   becomes a list of two elements. If the effect succeeds with something other
   than a table, the update dies.
-- **Option variants wait.** The `*Some` variants wait for an Option type, as
-  Ref's do.
+- **Option variants (M8).** The four `*Some` variants and the four
+  `*SomeEffect` variants, as Ref's (§69.3).

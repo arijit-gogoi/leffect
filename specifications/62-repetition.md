@@ -60,9 +60,9 @@ is v4's:
 4. When the schedule is done, succeed with its output.
 
 A recoverable error from `self` or from the schedule stops the loop. The
-result is then `orElse(err, meta)`. `meta` is the last step's metadata, or
-nil when the first run failed. v4 passes an Option here, and Leffect has
-none (§15). The M8 design makes it an Option, as in v4 (§70.2).
+result is then `orElse(err, option)`: `some` of the last step's metadata,
+or `none()` when the first run failed, as in v4. Until M8 it was the
+metadata or nil (decision 105, §70.2).
 `repeat_` is `repeatOrElse` with `orElse = Effect.fail`.
 
 Defects and interrupts aren't recoverable, so they end the loop and pass

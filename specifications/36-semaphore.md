@@ -65,8 +65,8 @@ the line of waiters (§33.3):
   requests wait until enough permits come back.
 - **Checks.** `permits` and `n` must be non-negative integers, or the
   functions raise (§33.5). v4 doesn't check.
-- **`withPermitsIfAvailable` waits.** In v4 it returns an Option, so it waits
-  for an Option type (§15).
+- **`withPermitsIfAvailable` (M8).** It returns an Option, as in v4
+  (§69.3).
 - **One optimization is left out.** v4 keeps a lower bound on the waiters'
   requests, so that a scan can stop early (`waiterPermitsLowerBound`). Leffect
   leaves it out until a benchmark asks for it.

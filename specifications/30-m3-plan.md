@@ -254,6 +254,7 @@ said: "We are tracking v4, not v3. So `Context.Reference` and
 35. **Context values are immutable maps,** copied on every add, with a
     metatable and no methods (§26.1). Overlays wait for a benchmark (§15).
 36. **Accessors that return an Option wait** for an Option type (§26.1).
+    M8 added them (§69).
 37. **`Scope.Scope` replaces `Scope.contextKey`.** `Effect.scope` keeps
     M2's message (§26.4).
 38. **The release context follows v4** (§26.5). This flips the outcome of

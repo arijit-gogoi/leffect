@@ -53,7 +53,7 @@ yielding, and the entry points `runFork`, `runSync` and `runSyncExit`.
 
 **Non-goals for M1:** `gen` (M2, as CLAUDE.md's milestones say; designed in
 §9), Scope (M2), Context and Layer (M3), an Option type (so no
-`timeoutOption` yet), tracing and stack annotations, scheduler priorities,
+`timeoutOption` yet; M8 adds both, §69.1), tracing and stack annotations, scheduler priorities,
 real-host adapters other than test (luv comes in M3).
 
 **Goals for M2:**
@@ -70,7 +70,7 @@ in CLAUDE.md's M2 line apply to `forEach` and `all`.
 
 **Non-goals for M2:**
 - the public Context, and Layer (M3);
-- a Result type, so `all` has no `mode: "result"`;
+- a Result type, so `all` has no `mode: "result"` (M8 adds both, §69.1);
 - `Effect.fn`;
 - v4's `catchReason` and `catchReasons`;
 - the `match` family;
