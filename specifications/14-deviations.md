@@ -101,6 +101,7 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Checks on other types (M11) | `Order.Number` puts a string above every number; `RegExp.test` reads a number as its text; `s.trim()` on a number throws | A check fails a value of a type it doesn't take: the comparisons and `isMultipleOf` a non-number, the string checks a non-string | Lua's comparisons raise on mixed types; a type error isn't a defect (§91.4). |
 | Channel (M12) | A public module, under Stream and Sink | Internal; the functions that take or return a channel are left out | Its functions aren't a stable API yet (decision 160, §99.2). |
 | Fibers in a stream (M12) | `callback`, `haltWhen` and `mapEffect` start fibers at once; capacity-0 queues, takes and exit observers resume waiters inline | Forks start on the next tick, and wakeups are scheduled | Invariant 1 and the `forkIn` row above. Values, per-source order, kept chunks, end and failure rules match; interleavings at one instant and lossy buffers fed by synchronous sources can differ (decision 163, §104.1). |
+| `share`'s start (M12) | The source forks when the shared stream is acquired, and the first subscriber, resumed inline, subscribes before it runs | The source waits for the first subscription | Leffect's RcRef resumes its callers a tick later, so a source with elements ready at once would publish them to no one (decision 163, §107.6). |
 | Empty chunks (M12) | `mapArray`, `mapArrayEffect` and `flattenArray` emit `[]` when given one | They skip it and pull again | Downstream operators read a chunk's first element (decision 165, §102.7). |
 | Stream indexes and tuples (M12) | `f(a, i)` with `i` from 0; tuples are arrays | `i` from 1; tuples are lists read by position | As M2's indexes; a list can hold a nil value (decisions 166, 167). |
 | `catch` (M12) | `Stream.catch`, `Sink.catch` | `catchAll` | As Effect's `catchAll` above (decision 169). |
@@ -206,3 +207,9 @@ Everything else follows 4.1.5:
   Stream and Sink, and custom operators build on it. M12 keeps it internal
   (§99.2); the functions that take or return a channel come with it
   (§108).
+- **Public RcRef and RcMap (M12):** the private versions under `share`
+  and `groupBy` (decision 177) leave out `getOption`, `has` and `touch`.
+  RcMap's `ExceededCapacityError` lives in `rcmap.lua`, not in Cause.
+  Their finalizer errors are logged at Error, because Leffect has no
+  `References.UnhandledLogLevel`. Making the modules public would close
+  all three.

@@ -48,7 +48,8 @@ src/leffect/
                     -- LogLevel, Logger, Option, PubSub, Pull, Queue, Random,
                     -- Ref, References, Result, Schedule, Schema, SchemaGetter,
                     -- SchemaIssue, SchemaTransformation, Scope, Semaphore,
-                    -- Sink, Stream, SynchronizedRef, Take, Tracer, run
+                    -- Sink, Stream, SubscriptionRef, SynchronizedRef, Take,
+                    -- Tracer, run
   core.lua          -- effect representation: shared metatable, op names, primitives
   effect.lua        -- public API: constructors, combinators, runners
   exit.lua
@@ -83,6 +84,9 @@ src/leffect/
   pull.lua, take.lua -- Pull's Done helpers, and Take
   channel.lua       -- internal: channels, the machinery under Stream and Sink
   effectextra.lua   -- internal: Effect combinators the stream modules share
+  subscriptionref.lua -- SubscriptionRef: a Ref whose changes are a stream
+  rcref.lua, rcmap.lua -- internal: resources shared by reference counting,
+                    -- under Stream.share and Stream.groupBy
   scheduler/test.lua
   scheduler/luv.lua -- luv adapter; luv is optional
 spec/               -- busted specs

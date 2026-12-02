@@ -26,7 +26,8 @@ was drafted and approved on 2026-12-02, and M10 was built the same day,
 the items below the cut line included. The M11 design (Part XI, §88–§98)
 was drafted and approved on 2026-12-02, and M11 was built the same day,
 the items below the cut line included. The M12 design (Part XII,
-§99–§111) was drafted and approved on 2026-12-02.
+§99–§111) was drafted and approved on 2026-12-02, and M12 was built the
+same day, the items below the cut line included.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are
