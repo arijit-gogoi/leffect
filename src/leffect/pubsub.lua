@@ -1110,7 +1110,28 @@ for _, name in ipairs({
   hubMethods[name] = PubSub[name]
 end
 
-for _, name in ipairs({ "take", "takeAll", "takeUpTo", "takeBetween", "remaining" }) do
+--- `some` of the messages the subscription holds, or `none()` once it is
+--- closed or the hub is shut down (specifications/69-runtime-options.md
+--- §69.3).
+---@param sub leffect.PubSub.Subscription
+---@return leffect.Option
+function PubSub.remainingUnsafe(sub)
+  checkSubscription(sub, "PubSub.remainingUnsafe")
+  local Option = require("leffect.option")
+  if sub.closed or sub.hub.down then
+    return Option.none()
+  end
+  return Option.some(heldFor(sub) + replayedFor(sub))
+end
+
+for _, name in ipairs({
+  "take",
+  "takeAll",
+  "takeUpTo",
+  "takeBetween",
+  "remaining",
+  "remainingUnsafe",
+}) do
   subMethods[name] = PubSub[name]
 end
 

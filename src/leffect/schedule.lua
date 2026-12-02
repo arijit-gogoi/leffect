@@ -16,7 +16,9 @@ local Clock = require("leffect.clock")
 local Context = require("leffect.context")
 local Duration = require("leffect.duration")
 local Effect = require("leffect.effect")
+local Option = require("leffect.option")
 local Random = require("leffect.random")
+local Result = require("leffect.result")
 local core = require("leffect.core")
 
 local error, getmetatable, setmetatable, type = error, getmetatable, setmetatable, type
@@ -650,6 +652,25 @@ function Schedule.concat(self, other)
   end))
 end
 
+--- `concat`, with each output of `self` as `Result.fail(out)` and each of
+--- `other` as `Result.succeed(out)` (specifications/69-runtime-options.md
+--- §70.2).
+---@param self leffect.Schedule
+---@param other leffect.Schedule
+---@return leffect.Schedule
+function Schedule.concatResult(self, other)
+  checkSchedule(self, "concatResult")
+  checkSchedule(other, "concatResult")
+  return Schedule.concat(
+    Schedule.map(self, function(meta)
+      return Result.fail(meta.output)
+    end),
+    Schedule.map(other, function(meta)
+      return Result.succeed(meta.output)
+    end)
+  )
+end
+
 local function combine(schedules, name, pick)
   if type(schedules) ~= "table" or schedules[1] == nil then
     error("Schedule." .. name .. ": expected a non-empty list of schedules", 3)
@@ -786,7 +807,10 @@ function Schedule._repeatOrElse(self, schedule, orElse)
       return matchPull(step(input), onSuccess, failCause, succeed)
     end
     return catchRecoverable(flatMap(provideMeta(self, meta), loop), function(err)
-      return orElse(err, meta.attempt ~= 0 and meta or nil)
+      if meta.attempt ~= 0 then
+        return orElse(err, Option.some(meta))
+      end
+      return orElse(err, Option.none())
     end)
   end)
 end
@@ -852,6 +876,7 @@ end
 ScheduleMT.__index = {
   addDelay = Schedule.addDelay,
   concat = Schedule.concat,
+  concatResult = Schedule.concatResult,
   jittered = Schedule.jittered,
   map = Schedule.map,
   modifyDelay = Schedule.modifyDelay,

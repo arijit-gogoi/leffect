@@ -298,7 +298,166 @@ function SynchronizedRef.modifyEffect(ref, f)
   end)
 end
 
+-- Option forms (specifications/69-runtime-options.md §69.3) ---------------
+
+local Option
+
+local function isOption(value)
+  Option = Option or require("leffect.option")
+  return Option.isOption(value)
+end
+
+local function optionOf(name, f, value)
+  local opt = f(value)
+  if not isOption(opt) then
+    error(name .. ": f must return an Option", 0)
+  end
+  return opt
+end
+
+-- The new value an Option gives: its value, or `old`.
+local function orOld(opt, old)
+  if opt._tag == "Some" then
+    return opt.value
+  end
+  return old
+end
+
+---@param ref leffect.SynchronizedRef
+---@param f fun(value: any): leffect.Option
+---@return leffect.Effect
+function SynchronizedRef.updateSome(ref, f)
+  checkRef(ref, "SynchronizedRef.updateSome")
+  checkFunction(f, "SynchronizedRef.updateSome")
+  return lockedSync(ref, function(old)
+    return nil, orOld(optionOf("SynchronizedRef.updateSome", f, old), old)
+  end)
+end
+
+---@param ref leffect.SynchronizedRef
+---@param f fun(value: any): leffect.Option
+---@return leffect.Effect
+function SynchronizedRef.getAndUpdateSome(ref, f)
+  checkRef(ref, "SynchronizedRef.getAndUpdateSome")
+  checkFunction(f, "SynchronizedRef.getAndUpdateSome")
+  return lockedSync(ref, function(old)
+    return old, orOld(optionOf("SynchronizedRef.getAndUpdateSome", f, old), old)
+  end)
+end
+
+---@param ref leffect.SynchronizedRef
+---@param f fun(value: any): leffect.Option
+---@return leffect.Effect
+function SynchronizedRef.updateSomeAndGet(ref, f)
+  checkRef(ref, "SynchronizedRef.updateSomeAndGet")
+  checkFunction(f, "SynchronizedRef.updateSomeAndGet")
+  return lockedSync(ref, function(old)
+    local new = orOld(optionOf("SynchronizedRef.updateSomeAndGet", f, old), old)
+    return new, new
+  end)
+end
+
+local MODIFY_SOME_ARITY = "SynchronizedRef.modifySome: f must return the result and an Option"
+
+--- `f(value)` returns a result and an Option, as for `Ref.modifySome`.
+---@param ref leffect.SynchronizedRef
+---@param f fun(value: any): (any, leffect.Option)
+---@return leffect.Effect
+function SynchronizedRef.modifySome(ref, f)
+  checkRef(ref, "SynchronizedRef.modifySome")
+  checkFunction(f, "SynchronizedRef.modifySome")
+  return lockedSync(ref, function(old)
+    local count, result, opt = counted(f(old))
+    if count < 2 or not isOption(opt) then
+      error(MODIFY_SOME_ARITY, 0)
+    end
+    return result, orOld(opt, old)
+  end)
+end
+
+-- The effect `f(old)` returns, checked to succeed with an Option.
+local function optionEffect(name, f, old, pick)
+  return core.map(effectOf(name, f, old), function(opt)
+    if not isOption(opt) then
+      error(name .. ": the effect must succeed with an Option, got " .. describe(opt), 0)
+    end
+    return pick(orOld(opt, old))
+  end)
+end
+
+--- `f(value)` returns an effect of an Option, run while holding the permit.
+---@param ref leffect.SynchronizedRef
+---@param f fun(value: any): leffect.Effect
+---@return leffect.Effect
+function SynchronizedRef.updateSomeEffect(ref, f)
+  checkRef(ref, "SynchronizedRef.updateSomeEffect")
+  checkFunction(f, "SynchronizedRef.updateSomeEffect")
+  return locked(ref, function(old)
+    return optionEffect("SynchronizedRef.updateSomeEffect", f, old, function(new)
+      return { nil, new }
+    end)
+  end)
+end
+
+--- As `updateSomeEffect`, and succeeds with the old value.
+---@param ref leffect.SynchronizedRef
+---@param f fun(value: any): leffect.Effect
+---@return leffect.Effect
+function SynchronizedRef.getAndUpdateSomeEffect(ref, f)
+  checkRef(ref, "SynchronizedRef.getAndUpdateSomeEffect")
+  checkFunction(f, "SynchronizedRef.getAndUpdateSomeEffect")
+  return locked(ref, function(old)
+    return optionEffect("SynchronizedRef.getAndUpdateSomeEffect", f, old, function(new)
+      return { old, new }
+    end)
+  end)
+end
+
+--- As `updateSomeEffect`, and succeeds with the value after it.
+---@param ref leffect.SynchronizedRef
+---@param f fun(value: any): leffect.Effect
+---@return leffect.Effect
+function SynchronizedRef.updateSomeAndGetEffect(ref, f)
+  checkRef(ref, "SynchronizedRef.updateSomeAndGetEffect")
+  checkFunction(f, "SynchronizedRef.updateSomeAndGetEffect")
+  return locked(ref, function(old)
+    return optionEffect("SynchronizedRef.updateSomeAndGetEffect", f, old, function(new)
+      return { new, new }
+    end)
+  end)
+end
+
+--- `f(value)` returns an effect of a pair `{ result, option }`. Succeeds with
+--- `result`; a `some(b)` sets `b`.
+---@param ref leffect.SynchronizedRef
+---@param f fun(value: any): leffect.Effect
+---@return leffect.Effect
+function SynchronizedRef.modifySomeEffect(ref, f)
+  checkRef(ref, "SynchronizedRef.modifySomeEffect")
+  checkFunction(f, "SynchronizedRef.modifySomeEffect")
+  return locked(ref, function(old)
+    return core.map(effectOf("SynchronizedRef.modifySomeEffect", f, old), function(pair)
+      if type(pair) ~= "table" or not isOption(pair[2]) then
+        error(
+          "SynchronizedRef.modifySomeEffect: the effect must succeed with a pair { result, option }, got "
+            .. describe(pair),
+          0
+        )
+      end
+      return { pair[1], orOld(pair[2], old) }
+    end)
+  end)
+end
+
 for _, name in ipairs({
+  "updateSome",
+  "getAndUpdateSome",
+  "updateSomeAndGet",
+  "modifySome",
+  "updateSomeEffect",
+  "getAndUpdateSomeEffect",
+  "updateSomeAndGetEffect",
+  "modifySomeEffect",
   "get",
   "getUnsafe",
   "set",

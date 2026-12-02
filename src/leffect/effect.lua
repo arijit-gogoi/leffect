@@ -9,6 +9,8 @@ local Clock = require("leffect.clock")
 local Context = require("leffect.context")
 local Duration = require("leffect.duration")
 local Fiber = require("leffect.fiber")
+local Option = require("leffect.option")
+local Result = require("leffect.result")
 local Scope = require("leffect.scope")
 local core = require("leffect.core")
 local runtime = require("leffect.runtime")
@@ -852,6 +854,165 @@ function Effect.timeout(self, duration)
   end)
 end
 
+-- Option and Result (specifications/69-runtime-options.md §69.1) -------------
+
+local some, none = Option.some, Option.none()
+local succeedNone = exitSucceed(none)
+
+--- Succeeds with `some(a)`, or with `none()` on a recoverable error. Defects
+--- and interrupts pass through.
+---@param self leffect.Effect
+---@return leffect.Effect
+function Effect.option(self)
+  return Effect.catchAll(core.map(self, some), function()
+    return succeedNone
+  end)
+end
+
+--- Succeeds with `Result.succeed(a)`, or `Result.fail(e)` on a recoverable
+--- error. Defects and interrupts pass through.
+---@param self leffect.Effect
+---@return leffect.Effect
+function Effect.result(self)
+  return Effect.catchAll(core.map(self, Result.succeed), function(err)
+    return exitSucceed(Result.fail(err))
+  end)
+end
+
+--- `some(a)` succeeds with `a`. `none()` fails with `onNone()`, or without
+--- `onNone` with a `NoSuchElementError`.
+---@param option leffect.Option
+---@param onNone (fun(): any)?
+---@return leffect.Effect
+function Effect.fromOption(option, onNone)
+  if not Option.isOption(option) then
+    error("Effect.fromOption: expected an Option, got " .. describe(option), 2)
+  end
+  if option._tag == "Some" then
+    return exitSucceed(option.value)
+  elseif onNone then
+    return core.suspend(function()
+      return Effect.fail(onNone())
+    end)
+  end
+  return Effect.fail(Cause.NoSuchElementError("Effect.fromOption: Option.none"))
+end
+
+--- Succeeds with the success, or fails with the failure.
+---@param result leffect.Result
+---@return leffect.Effect
+function Effect.fromResult(result)
+  if not Result.isResult(result) then
+    error("Effect.fromResult: expected a Result, got " .. describe(result), 2)
+  end
+  if result._tag == "Success" then
+    return exitSucceed(result.success)
+  end
+  return Effect.fail(result.failure)
+end
+
+--- `self`'s value in `some`.
+---@param self leffect.Effect
+---@return leffect.Effect
+function Effect.asSome(self)
+  return core.map(self, some)
+end
+
+--- Succeeds with `some(a)`.
+---@param a any
+---@return leffect.Effect
+function Effect.succeedSome(a)
+  return exitSucceed(some(a))
+end
+
+--- Succeeds with `none()`.
+Effect.succeedNone = succeedNone
+
+--- Runs `condition`, an effect of a boolean. On true, runs `self` and
+--- succeeds with `some(a)`; on false, succeeds with `none()`.
+---@param self leffect.Effect
+---@param condition leffect.Effect
+---@return leffect.Effect
+function Effect.when(self, condition)
+  return core.flatMap(condition, function(pass)
+    if pass then
+      return core.map(self, some)
+    end
+    return succeedNone
+  end)
+end
+
+--- `none()` succeeds with `none()`; `some(eff)` runs `eff` and gives `some`.
+---@param option leffect.Option
+---@return leffect.Effect
+function Effect.transposeOption(option)
+  if not Option.isOption(option) then
+    error("Effect.transposeOption: expected an Option, got " .. describe(option), 2)
+  end
+  if option._tag == "None" then
+    return succeedNone
+  end
+  return core.map(option.value, some)
+end
+
+local function isNoSuchElement(err)
+  return type(err) == "table" and err._tag == "NoSuchElementError"
+end
+
+--- `some(a)`, or `none()` when `self` fails with a `NoSuchElementError`.
+---@param self leffect.Effect
+---@return leffect.Effect
+function Effect.catchNoSuchElement(self)
+  return Effect.catchIf(core.map(self, some), isNoSuchElement, function()
+    return succeedNone
+  end)
+end
+
+--- Runs `predicate(a, i)`, an effect of a boolean, on each item in order, and
+--- stops at the first true: `some(a)`, or `none()`. `i` counts from 1.
+---@param list table
+---@param predicate fun(a: any, i: integer): leffect.Effect
+---@return leffect.Effect
+function Effect.findFirst(list, predicate)
+  return core.suspend(function()
+    local n = list.n or #list
+    local function loop(i)
+      if i > n then
+        return succeedNone
+      end
+      return core.flatMap(predicate(list[i], i), function(found)
+        if found then
+          return exitSucceed(some(list[i]))
+        end
+        return loop(i + 1)
+      end)
+    end
+    return loop(1)
+  end)
+end
+
+--- `some(a)` if `self` ends within `duration`, else `none()`, interrupting
+--- `self` as `timeout` does.
+---@param self leffect.Effect
+---@param duration leffect.Duration.Input
+---@return leffect.Effect
+function Effect.timeoutOption(self, duration)
+  return Effect.timeoutOrElse(core.map(self, some), duration, function()
+    return succeedNone
+  end)
+end
+
+--- `some(service)` from the fiber's context, or `none()`. For a Reference,
+--- `some` of its current value.
+---@param key leffect.Context.Key
+---@return leffect.Effect
+function Effect.serviceOption(key)
+  checkKey(key, "Effect.serviceOption")
+  return core.withFiber(function(fiber)
+    return exitSucceed(Context.getOption(fiber.context, key))
+  end)
+end
+
 -- Repeating and retrying (specifications/62-repetition.md §62) --------------
 
 -- leffect.schedule requires this module, so it is required on first use
@@ -874,11 +1035,12 @@ function Effect.repeat_(self, scheduleOrOptions)
   return schedule()._repeat(self, scheduleOrOptions)
 end
 
---- `repeat_`, but a recoverable error gives `orElse(err, meta)`, where `meta`
---- is the last step's metadata, or nil when the first run failed.
+--- `repeat_`, but a recoverable error gives `orElse(err, option)`, where
+--- `option` is `some` of the last step's metadata, or `none()` when the first
+--- run failed (decision 105).
 ---@param self leffect.Effect
 ---@param policy leffect.Schedule
----@param orElse fun(err: any, meta: leffect.Schedule.Metadata?): leffect.Effect
+---@param orElse fun(err: any, option: leffect.Option): leffect.Effect
 ---@return leffect.Effect
 function Effect.repeatOrElse(self, policy, orElse)
   return schedule()._repeatOrElse(self, policy, orElse)
@@ -1103,6 +1265,7 @@ end
 ---@class leffect.ForEachOptions
 ---@field concurrency (number|"unbounded")? How many items may run at once; default 1.
 ---@field discard boolean? Succeed with nil instead of the results.
+---@field mode ("default"|"result")? For `all`: "result" gives each outcome as a Result.
 
 --- Runs `f(item, index)` for each item of `items`, with indexes from 1, and
 --- succeeds with the values in input order: a list with a field `n`, so nil
@@ -1158,8 +1321,10 @@ local function keyOrder(a, b)
   return a < b
 end
 
---- Runs a table of effects, like `forEach` with the identity. The keys decide
---- what the table is (specifications/22-foreach.md §22.3):
+--- Runs a table of effects, like `forEach` with the identity. With
+--- `mode = "result"`, each effect's outcome becomes a Result, and a failure
+--- never stops the others (specifications/69-runtime-options.md §69.1). The
+--- keys decide what the table is (specifications/22-foreach.md §22.3):
 --- - with a number `n`, a list of `n` effects;
 --- - with keys 1 to the number of keys, a list; `{}` gives `{ n = 0 }`;
 --- - otherwise a record: it runs in sorted key order, numbers then strings,
@@ -1174,8 +1339,17 @@ function Effect.all(effects, options)
         Cause.die("Effect.all: expected a table of effects, got " .. runtime.describe(effects))
       )
     end
+    local each = identity
+    local mode = options and options.mode
+    if mode == "result" then
+      each = Effect.result
+    elseif mode ~= nil and mode ~= "default" then
+      return exitFailCause(
+        Cause.die('Effect.all: mode must be "default" or "result", got ' .. describe(mode))
+      )
+    end
     if type(effects.n) == "number" then
-      return Effect.forEach(effects, identity, options)
+      return Effect.forEach(effects, each, options)
     end
     local keys, count = {}, 0
     for key in pairs(effects) do
@@ -1190,7 +1364,7 @@ function Effect.all(effects, options)
       end
     end
     if isList then
-      return Effect.forEach(effects, identity, options)
+      return Effect.forEach(effects, each, options)
     end
     for i = 1, count do
       local kind = type(keys[i])
@@ -1205,7 +1379,7 @@ function Effect.all(effects, options)
     end
     sort(keys, keyOrder)
     local values = Effect.forEach(keys, function(key)
-      return effects[key]
+      return each(effects[key])
     end, options)
     if options and options.discard then
       return values
@@ -1493,5 +1667,11 @@ methods.retry = Effect.retry
 methods.retryOrElse = Effect.retryOrElse
 methods.schedule = Effect.schedule
 methods.scheduleFrom = Effect.scheduleFrom
+methods.option = Effect.option
+methods.result = Effect.result
+methods.asSome = Effect.asSome
+methods.when = Effect.when
+methods.catchNoSuchElement = Effect.catchNoSuchElement
+methods.timeoutOption = Effect.timeoutOption
 
 return Effect

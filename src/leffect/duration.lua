@@ -13,9 +13,10 @@
 --- milliseconds.
 
 local Hash = require("leffect.hash")
+local Option = require("leffect.option")
 
-local error, getmetatable, setmetatable, tonumber, tostring, type =
-  error, getmetatable, setmetatable, tonumber, tostring, type
+local error, getmetatable, pcall, setmetatable, tonumber, tostring, type =
+  error, getmetatable, pcall, setmetatable, tonumber, tostring, type
 local floor, fmod, huge = math.floor, math.fmod, math.huge
 local format = string.format
 
@@ -54,6 +55,9 @@ local format = string.format
 ---@field subtract fun(self: leffect.Duration, that: leffect.Duration.Input): leffect.Duration
 ---@field times fun(self: leffect.Duration, n: number): leffect.Duration
 ---@field divideUnsafe fun(self: leffect.Duration, n: number): leffect.Duration
+---@field divide fun(self: leffect.Duration, n: number): leffect.Option
+---@field toNanos fun(self: leffect.Duration): leffect.Option
+---@field formatIso fun(self: leffect.Duration): leffect.Option
 ---@field abs fun(self: leffect.Duration): leffect.Duration
 ---@field negate fun(self: leffect.Duration): leffect.Duration
 ---@field parts fun(self: leffect.Duration): leffect.Duration.Parts
@@ -1062,6 +1066,193 @@ function Duration.toString(self)
   return tag == "Infinity" and "Infinity" or "-Infinity"
 end
 
+-- Option forms (specifications/69-runtime-options.md §70.1) -------------------------
+
+--- `fromInputUnsafe` as an Option: an invalid input gives `none()`.
+---@param input any
+---@return leffect.Option
+function Duration.fromInput(input)
+  local ok, d = pcall(decode, input)
+  if ok then
+    return Option.some(d)
+  end
+  return Option.none()
+end
+
+--- `toNanosUnsafe` as an Option: an infinity or an invalid input gives
+--- `none()`.
+---@param self leffect.Duration.Input
+---@return leffect.Option
+function Duration.toNanos(self)
+  local ok, d = pcall(decode, self)
+  if not ok or isInfinite(d) then
+    return Option.none()
+  end
+  return Option.some(nanosOf(d))
+end
+
+--- `divideUnsafe` as an Option, as v4's `divide`: `none()` for a non-finite
+--- `n`, for 0 and -0, and for a `Nanos` value divided by a fraction.
+---@param self leffect.Duration.Input
+---@param n number
+---@return leffect.Option
+function Duration.divide(self, n)
+  local d = decode(self)
+  if type(n) ~= "number" or not isFiniteNumber(n) or n == 0 then
+    return Option.none()
+  elseif d.value._tag == "Nanos" and not isInteger(n) then
+    return Option.none()
+  end
+  return Option.some(Duration.divideUnsafe(d, n))
+end
+
+-- ISO 8601, below the cut line (§70.1) -----------------------------------------
+
+local NANOS_PER_SECOND = 1e9
+local NANOS_PER_MINUTE = 6e10
+local NANOS_PER_HOUR = 3.6e12
+local NANOS_PER_DAY = 8.64e13
+local NANOS_PER_WEEK = 6.048e14
+
+local TIME_UNITS = {
+  { "H", NANOS_PER_HOUR },
+  { "M", NANOS_PER_MINUTE },
+  { "S", NANOS_PER_SECOND },
+}
+
+-- Nanoseconds in `count` units and the fraction digits `fraction` (up to 9).
+local function isoComponent(count, fraction, scale)
+  local total = tonumber(count) * scale
+  if fraction then
+    total = total + tonumber(fraction .. ("0"):rep(9 - #fraction)) * (scale / NANOS_PER_SECOND)
+  end
+  return total
+end
+
+--- Parses an ISO 8601 duration, as v4's `fromIso`: an optional sign, `P`,
+--- then weeks and days, then `T` with hours, minutes and seconds. Only the
+--- last time component may have a fraction. Anything else gives `none()`.
+---@param input string
+---@return leffect.Option
+function Duration.fromIso(input)
+  if type(input) ~= "string" then
+    return Option.none()
+  end
+  local len = #input
+  local i, sign = 1, 1
+  local first = input:sub(1, 1)
+  if first == "+" or first == "-" then
+    sign = first == "-" and -1 or 1
+    i = 2
+  end
+  if input:sub(i, i) ~= "P" then
+    return Option.none()
+  end
+  i = i + 1
+  if i > len then
+    return Option.none()
+  end
+  local total = 0
+  local w, afterW = input:match("^(%d+)W()", i)
+  if w then
+    total = total + isoComponent(w, nil, NANOS_PER_WEEK)
+    i = afterW
+  end
+  local d, afterD = input:match("^(%d+)D()", i)
+  if d then
+    total = total + isoComponent(d, nil, NANOS_PER_DAY)
+    i = afterD
+  end
+  if i <= len then
+    if input:sub(i, i) ~= "T" then
+      return Option.none()
+    end
+    i = i + 1
+    if i > len then
+      return Option.none()
+    end
+    local hadFraction = false
+    for _, unit in ipairs(TIME_UNITS) do
+      local count, fraction, after = input:match("^(%d+)[.,](%d+)" .. unit[1] .. "()", i)
+      if not count then
+        count, after = input:match("^(%d+)" .. unit[1] .. "()", i)
+      end
+      if count then
+        if hadFraction or (fraction and #fraction > 9) then
+          return Option.none()
+        end
+        hadFraction = fraction ~= nil
+        total = total + isoComponent(count, fraction, unit[2])
+        i = after
+      end
+    end
+    if i <= len then
+      return Option.none()
+    end
+  end
+  local nanos = sign * total
+  local ms = nanos / 1e6
+  if fmod(nanos, 1e6) == 0 and ms <= 9007199254740991 and ms >= -9007199254740991 then
+    return Option.some(makeMillis(ms))
+  end
+  return Option.some(makeNanos(nanos))
+end
+
+local NANOS_UNITS =
+  { day = NANOS_PER_DAY, hour = NANOS_PER_HOUR, minute = NANOS_PER_MINUTE, second = 1e9 }
+local MILLIS_UNITS = { day = 8.64e7, hour = 3.6e6, minute = 6e4, second = 1e3 }
+
+--- Formats a finite Duration as ISO 8601, as v4's `formatIso`; an infinity
+--- gives `none()`. A `Millis` value is split in whole milliseconds, so it
+--- stays exact.
+---@param self leffect.Duration.Input
+---@return leffect.Option
+function Duration.formatIso(self)
+  local v = decode(self).value
+  local tag = v._tag
+  if tag == "Infinity" or tag == "NegativeInfinity" then
+    return Option.none()
+  end
+  local n, units, fractionScale
+  if tag == "Millis" then
+    n, units, fractionScale = v.millis, MILLIS_UNITS, 1e6
+  else
+    n, units, fractionScale = v.nanos, NANOS_UNITS, 1
+  end
+  local a = n < 0 and -n or n
+  local days, rest = divmod(a, units.day)
+  local hours
+  hours, rest = divmod(rest, units.hour)
+  local minutes
+  minutes, rest = divmod(rest, units.minute)
+  local seconds, fraction = divmod(rest, units.second)
+  fraction = fraction * fractionScale
+  local time = ""
+  if hours ~= 0 then
+    time = time .. whole(hours) .. "H"
+  end
+  if minutes ~= 0 then
+    time = time .. whole(minutes) .. "M"
+  end
+  if fraction ~= 0 then
+    local digits = (format("%09.0f", fraction):gsub("0+$", ""))
+    time = time .. whole(seconds) .. "." .. digits .. "S"
+  elseif seconds ~= 0 then
+    time = time .. whole(seconds) .. "S"
+  end
+  local out = n < 0 and "-P" or "P"
+  if days ~= 0 then
+    out = out .. whole(days) .. "D"
+  end
+  if time ~= "" then
+    out = out .. "T" .. time
+  end
+  if out == "P" then
+    out = "PT0S"
+  end
+  return Option.some(out)
+end
+
 -- Equality (§58.5) and methods ----------------------------------------------------
 
 DurationMT.__tostring = Duration.toString
@@ -1107,6 +1298,9 @@ for _, name in ipairs({
   "subtract",
   "times",
   "divideUnsafe",
+  "divide",
+  "toNanos",
+  "formatIso",
   "abs",
   "negate",
   "parts",

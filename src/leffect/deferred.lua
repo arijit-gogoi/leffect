@@ -288,7 +288,21 @@ function Deferred.isDone(d)
   end)
 end
 
+--- Succeeds with `none()` before completion, then `some` of the effect `d`
+--- holds: an Exit, or the effect given to `completeWith`, not yet run
+--- (specifications/69-runtime-options.md §69.3).
+---@param d leffect.Deferred
+---@return leffect.Effect
+function Deferred.poll(d)
+  checkDeferred(d, "Deferred.poll")
+  local Option = require("leffect.option")
+  return core.sync(function()
+    return Option.fromNullishOr(d.completion)
+  end)
+end
+
 for _, name in ipairs({
+  "poll",
   "await",
   "completeWith",
   "done",

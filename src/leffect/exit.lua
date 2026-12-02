@@ -59,4 +59,45 @@ function Exit.isFailure(value)
   return core.isExit(value) and value._op == core.OP_FAILURE
 end
 
+local Option = require("leffect.option")
+
+local function checkExit(exit, name)
+  if not core.isExit(exit) then
+    error(name .. ": expected an Exit", 3)
+  end
+end
+
+--- A success's value as an Option (specifications/69-runtime-options.md §69.2).
+---@param exit leffect.Exit
+---@return leffect.Option
+function Exit.getSuccess(exit)
+  checkExit(exit, "Exit.getSuccess")
+  if exit._tag == "Success" then
+    return Option.some(exit.value)
+  end
+  return Option.none()
+end
+
+--- A failure's cause as an Option.
+---@param exit leffect.Exit
+---@return leffect.Option
+function Exit.getCause(exit)
+  checkExit(exit, "Exit.getCause")
+  if exit._tag == "Failure" then
+    return Option.some(exit.cause)
+  end
+  return Option.none()
+end
+
+--- A failure's first expected error as an Option.
+---@param exit leffect.Exit
+---@return leffect.Option
+function Exit.findErrorOption(exit)
+  checkExit(exit, "Exit.findErrorOption")
+  if exit._tag == "Failure" then
+    return Cause.findErrorOption(exit.cause)
+  end
+  return Option.none()
+end
+
 return Exit

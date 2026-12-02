@@ -561,4 +561,22 @@ describe("Schedule", function()
       end)
     end)
   end)
+
+  describe("concatResult (below the cut line)", function()
+    it("tags each side's outputs, as measured under Node", function()
+      local outs = {}
+      local schedule = Schedule.concatResult(
+        Schedule.spaced(10):upTo({ times = 2 }),
+        Schedule.spaced(20):upTo({ times = 1 })
+      ):tap(function(meta)
+        outs[#outs + 1] = tostring(meta.output)
+        return Effect.void
+      end)
+      local state, exit = runWith(Effect.void:repeat_(schedule))
+      assert.are.same({ "failure(0)", "failure(1)", "success(0)" }, outs)
+      assert.are.equal("Success", exit._tag)
+      assert.are.equal("success(1)", tostring(exit.value))
+      assert.are.equal(40, state.now)
+    end)
+  end)
 end)

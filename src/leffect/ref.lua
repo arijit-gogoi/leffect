@@ -202,6 +202,90 @@ function Ref.modify(ref, f)
   end)
 end
 
+-- Option forms (specifications/69-runtime-options.md §69.3) ---------------
+
+local Option
+
+local function optionOf(name, f, value)
+  Option = Option or require("leffect.option")
+  local opt = f(value)
+  if not Option.isOption(opt) then
+    error(name .. ": f must return an Option", 0)
+  end
+  return opt
+end
+
+--- `f(value)` returns an Option: `some(b)` sets `b`, `none()` keeps the value.
+---@param ref leffect.Ref
+---@param f fun(value: any): leffect.Option
+---@return leffect.Effect
+function Ref.updateSome(ref, f)
+  checkRef(ref, "Ref.updateSome")
+  checkFunction(f, "Ref.updateSome")
+  return sync(function()
+    local opt = optionOf("Ref.updateSome", f, ref.current)
+    if opt._tag == "Some" then
+      ref.current = opt.value
+    end
+  end)
+end
+
+--- As `updateSome`, and succeeds with the old value.
+---@param ref leffect.Ref
+---@param f fun(value: any): leffect.Option
+---@return leffect.Effect
+function Ref.getAndUpdateSome(ref, f)
+  checkRef(ref, "Ref.getAndUpdateSome")
+  checkFunction(f, "Ref.getAndUpdateSome")
+  return sync(function()
+    local old = ref.current
+    local opt = optionOf("Ref.getAndUpdateSome", f, old)
+    if opt._tag == "Some" then
+      ref.current = opt.value
+    end
+    return old
+  end)
+end
+
+--- As `updateSome`, and succeeds with the value after it.
+---@param ref leffect.Ref
+---@param f fun(value: any): leffect.Option
+---@return leffect.Effect
+function Ref.updateSomeAndGet(ref, f)
+  checkRef(ref, "Ref.updateSomeAndGet")
+  checkFunction(f, "Ref.updateSomeAndGet")
+  return sync(function()
+    local opt = optionOf("Ref.updateSomeAndGet", f, ref.current)
+    if opt._tag == "Some" then
+      ref.current = opt.value
+    end
+    return ref.current
+  end)
+end
+
+local MODIFY_SOME_ARITY = "Ref.modifySome: f must return the result and an Option"
+
+--- `f(value)` returns a result and an Option. Succeeds with the result; a
+--- `some(b)` sets `b`.
+---@param ref leffect.Ref
+---@param f fun(value: any): (any, leffect.Option)
+---@return leffect.Effect
+function Ref.modifySome(ref, f)
+  checkRef(ref, "Ref.modifySome")
+  checkFunction(f, "Ref.modifySome")
+  return sync(function()
+    Option = Option or require("leffect.option")
+    local count, result, opt = counted(f(ref.current))
+    if count < 2 or not Option.isOption(opt) then
+      error(MODIFY_SOME_ARITY, 0)
+    end
+    if opt._tag == "Some" then
+      ref.current = opt.value
+    end
+    return result
+  end)
+end
+
 methods.get = Ref.get
 methods.set = Ref.set
 methods.getAndSet = Ref.getAndSet
@@ -211,5 +295,9 @@ methods.getAndUpdate = Ref.getAndUpdate
 methods.updateAndGet = Ref.updateAndGet
 methods.modify = Ref.modify
 methods.getUnsafe = Ref.getUnsafe
+methods.updateSome = Ref.updateSome
+methods.getAndUpdateSome = Ref.getAndUpdateSome
+methods.updateSomeAndGet = Ref.updateSomeAndGet
+methods.modifySome = Ref.modifySome
 
 return Ref

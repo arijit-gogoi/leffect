@@ -281,6 +281,46 @@ function Context.getOrElse(context, key, orElse)
   return orElse()
 end
 
+--- `some(service)` under `key`, or `none()`. For a missing Reference, `some`
+--- of its default (specifications/69-runtime-options.md §69.2).
+---@param context leffect.Context
+---@param key leffect.Context.Key
+---@return leffect.Option
+function Context.getOption(context, key)
+  checkContext(context, "Context.getOption")
+  checkKey(key, "Context.getOption")
+  local Option = require("leffect.option")
+  local found, service = find(context, key)
+  if found then
+    return Option.some(service)
+  end
+  return Option.none()
+end
+
+--- A copy of `context` where `some(service)` adds `service` under `key`, and
+--- `none()` removes the key.
+---@param context leffect.Context
+---@param key leffect.Context.Key
+---@param option leffect.Option
+---@return leffect.Context
+function Context.addOrOmit(context, key, option)
+  checkContext(context, "Context.addOrOmit")
+  checkKey(key, "Context.addOrOmit")
+  local Option = require("leffect.option")
+  if not Option.isOption(option) then
+    error("Context.addOrOmit: expected an Option", 2)
+  end
+  if option._tag == "Some" then
+    return Context.add(context, key, option.value)
+  end
+  local map = {}
+  for k, v in pairs(context.map) do
+    map[k] = v
+  end
+  map[key.key] = nil
+  return make(map)
+end
+
 --- The services of `a` and `b`. Where both have a key, `b`'s service wins.
 ---@param a leffect.Context
 ---@param b leffect.Context

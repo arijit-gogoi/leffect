@@ -360,6 +360,19 @@ function Cause.findError(cause)
   return false, nil
 end
 
+--- The first `Fail` reason's error as an Option (specifications/69-runtime-options.md
+--- §69.2).
+---@param cause leffect.Cause
+---@return leffect.Option
+function Cause.findErrorOption(cause)
+  local Option = require("leffect.option")
+  local found, err = Cause.findError(cause)
+  if found then
+    return Option.some(err)
+  end
+  return Option.none()
+end
+
 --- Returns `true, defect` for the first `Die` reason, or `false` if there is none.
 ---@param cause leffect.Cause
 ---@return boolean found

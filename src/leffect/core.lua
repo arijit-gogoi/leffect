@@ -62,6 +62,12 @@
 ---@field timed fun(self: leffect.Effect): leffect.Effect
 ---@field repeat_ fun(self: leffect.Effect, policy: leffect.Schedule|leffect.Schedule.Options): leffect.Effect
 ---@field repeatOrElse fun(self: leffect.Effect, policy: leffect.Schedule, orElse: function): leffect.Effect
+---@field option fun(self: leffect.Effect): leffect.Effect
+---@field result fun(self: leffect.Effect): leffect.Effect
+---@field asSome fun(self: leffect.Effect): leffect.Effect
+---@field when fun(self: leffect.Effect, condition: leffect.Effect): leffect.Effect
+---@field catchNoSuchElement fun(self: leffect.Effect): leffect.Effect
+---@field timeoutOption fun(self: leffect.Effect, duration: leffect.Duration.Input): leffect.Effect
 ---@field retry fun(self: leffect.Effect, policy: leffect.Schedule|leffect.Schedule.Options): leffect.Effect
 ---@field retryOrElse fun(self: leffect.Effect, policy: leffect.Schedule, orElse: function): leffect.Effect
 ---@field schedule fun(self: leffect.Effect, policy: leffect.Schedule): leffect.Effect

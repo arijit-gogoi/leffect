@@ -7,6 +7,7 @@ local Cause = leffect.Cause
 local Clock = leffect.Clock
 local Duration = leffect.Duration
 local Effect = leffect.Effect
+local Option = leffect.Option
 local Schedule = leffect.Schedule
 local TestScheduler = require("leffect.scheduler.test")
 local h = require("spec.helpers")
@@ -137,12 +138,14 @@ describe("repeat_", function()
   end)
 
   describe("repeatOrElse", function()
-    it("gives orElse the error and nil when the first run fails", function()
+    it("gives orElse the error and none() when the first run fails (decision 105)", function()
       local exit =
-        runWith(Effect.repeatOrElse(Effect.fail("first"), Schedule.recurs(5), function(err, meta)
-          return Effect.succeed({ err, meta })
+        runWith(Effect.repeatOrElse(Effect.fail("first"), Schedule.recurs(5), function(err, option)
+          return Effect.succeed({ err, option })
         end))
-      assert.are.same({ "first", nil }, h.valueOf(exit))
+      local value = h.valueOf(exit)
+      assert.are.equal("first", value[1])
+      assert.are.equal(Option.none(), value[2])
     end)
 
     it("gives orElse the metadata when a later run fails", function()
@@ -151,11 +154,23 @@ describe("repeat_", function()
         n = n + 1
         return n == 2 and Effect.fail("boom") or Effect.succeed(n)
       end)
-      local exit = runWith(eff:repeatOrElse(Schedule.recurs(5), function(err, meta)
-        return Effect.succeed(err .. "/" .. meta.attempt)
+      local exit = runWith(eff:repeatOrElse(Schedule.recurs(5), function(err, option)
+        return Effect.succeed(err .. "/" .. option._tag .. "/" .. option.value.attempt)
       end))
       -- From v4: "boom/Some/1".
-      assert.are.equal("boom/1", h.valueOf(exit))
+      assert.are.equal("boom/Some/1", h.valueOf(exit))
+    end)
+
+    it("gives some metadata with attempt 2 when the third run fails, as in v4", function()
+      local n = 0
+      local eff = Effect.suspend(function()
+        n = n + 1
+        return n >= 3 and Effect.fail("e" .. n) or Effect.succeed(n)
+      end)
+      local exit = runWith(eff:repeatOrElse(Schedule.spaced(10), function(err, option)
+        return Effect.succeed({ err, Option.isSome(option), option.value.attempt })
+      end))
+      assert.are.same({ "e3", true, 2 }, h.valueOf(exit))
     end)
   end)
 

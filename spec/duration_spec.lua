@@ -532,4 +532,124 @@ describe("Duration", function()
       end
     end)
   end)
+
+  describe("Option forms (§70.1)", function()
+    local Option = leffect.Option
+
+    local function shown(opt)
+      if opt._tag == "None" then
+        return "none"
+      end
+      return show(opt.value)
+    end
+
+    it("fromInput", function()
+      assert.are.equal(Option.none(), Duration.fromInput("nope"))
+      assert.are.equal("Millis 1000", shown(Duration.fromInput("1 second")))
+    end)
+
+    it("toNanos", function()
+      assert.are.equal(Option.none(), Duration.toNanos(Duration.infinity))
+      assert.are.equal(1e6, Duration.toNanos(Duration.millis(1)).value)
+      assert.are.equal(Option.none(), Duration.toNanos("nope"))
+    end)
+
+    it("divide, as measured under Node", function()
+      local cases = {
+        { Duration.millis(1000), 0, "none" },
+        { Duration.millis(1000), negZero, "none" },
+        { Duration.millis(1000), nan, "none" },
+        { Duration.millis(1000), inf, "none" },
+        { Duration.millis(1000), 2, "Millis 500" },
+        { Duration.nanos(7), 2, "Nanos 3" },
+        { Duration.nanos(7), 2.5, "none" },
+        { Duration.infinity, -2, "NegativeInfinity" },
+        { Duration.infinity, 0, "none" },
+        { Duration.zero, 0, "none" },
+        { Duration.millis(1000), -3, "Nanos -333333333" },
+      }
+      for _, case in ipairs(cases) do
+        assert.are.equal(case[3], shown(Duration.divide(case[1], case[2])))
+      end
+      assert.are.equal("Millis 500", shown(Duration.millis(1000):divide(2)))
+    end)
+
+    it("agrees with divideUnsafe when it gives some (invariant 39)", function()
+      for _, n in ipairs({ 2, -3, 0.5, 7 }) do
+        local d = Duration.millis(1000)
+        assert.is_true(Duration.equals(Duration.divide(d, n).value, Duration.divideUnsafe(d, n)))
+      end
+    end)
+
+    it("fromIso on Node's corpus (below the cut line)", function()
+      local corpus = {
+        { "P", "none" },
+        { "PT", "none" },
+        { "PT0S", "Millis 0" },
+        { "P1M", "none" },
+        { "P1Y", "none" },
+        { "+P1D", "Millis 86400000" },
+        { "-P1D", "Millis -86400000" },
+        { "PT1,5S", "Millis 1500" },
+        { "PT1.5S", "Millis 1500" },
+        { "PT1.5H30M", "none" },
+        { "PT1H30.5M", "Millis 5430000" },
+        { "PT1.5M30S", "none" },
+        { "PT0.1234567891S", "none" },
+        { "PT0.123456789S", "Nanos 123456789" },
+        { "P1W2D", "Millis 777600000" },
+        { "P1.5D", "none" },
+        { "PT1H30M", "Millis 5400000" },
+        { "-PT1.5S", "Millis -1500" },
+        { "PT36H", "Millis 129600000" },
+        { "P1DT", "none" },
+        { "pt1s", "none" },
+        { "PT1S ", "none" },
+        { " PT1S", "none" },
+        { "P1WT1H1M1.000000001S", "Nanos 608461000000001" },
+        { "P0D", "Millis 0" },
+        { "PT-1S", "none" },
+        { "P1DT0H", "Millis 86400000" },
+        { "PTS", "none" },
+        { "PT.5S", "none" },
+        { "PT1.S", "none" },
+        { "--PT1S", "none" },
+      }
+      for _, case in ipairs(corpus) do
+        assert.are.equal(case[2], shown(Duration.fromIso(case[1])), case[1])
+      end
+      -- Floats, not bigint (§14): the nearest float, where v4 is exact.
+      local big = Duration.fromIso("PT9007199254740993S").value
+      assert.are.equal("Nanos", big.value._tag)
+      assert.are.equal(9007199254740992 * 1e9, big.value.nanos)
+      ---@diagnostic disable-next-line: param-type-mismatch
+      assert.are.equal(Option.none(), Duration.fromIso(nil))
+    end)
+
+    it("formatIso on Node's corpus (below the cut line)", function()
+      local corpus = {
+        { Duration.minutes(90), "PT1H30M" },
+        { Duration.millis(-1500), "-PT1.5S" },
+        { Duration.hours(26), "P1DT2H" },
+        { Duration.zero, "PT0S" },
+        { Duration.nanos(1), "PT0.000000001S" },
+        { Duration.weeks(1000), "P7000D" },
+        { Duration.millis(1.5), "PT0.0015S" },
+        { Duration.millis(9007199254740991), "P104249991DT8H59M0.991S" },
+        { Duration.nanos(-1), "-PT0.000000001S" },
+        { Duration.millis(100), "PT0.1S" },
+        { Duration.sum(Duration.days(1), Duration.millis(1)), "P1DT0.001S" },
+      }
+      for _, case in ipairs(corpus) do
+        assert.are.equal(case[2], Duration.formatIso(case[1]).value)
+      end
+      assert.are.equal(Option.none(), Duration.formatIso(Duration.infinity))
+      assert.are.equal(Option.none(), Duration.formatIso(Duration.negativeInfinity))
+      -- Floats, not bigint (§14): the nanosecond is lost in the sum.
+      assert.are.equal(
+        "P1000000D",
+        Duration.formatIso(Duration.sum(Duration.days(1e6), Duration.nanos(1))).value
+      )
+    end)
+  end)
 end)

@@ -641,6 +641,25 @@ end
 
 -- Taking --------------------------------------------------------------------
 
+local Option
+
+--- Succeeds with `some(message)` if one is waiting, else `none()`, without
+--- waiting. A Done queue with nothing left gives `none()`
+--- (specifications/69-runtime-options.md §69.3).
+---@param q leffect.Queue
+---@return leffect.Effect
+function Queue.poll(q)
+  checkQueue(q, "Queue.poll")
+  Option = Option or require("leffect.option")
+  return core.sync(function()
+    local exit = Queue.takeUnsafe(q)
+    if exit and exit._tag == "Success" then
+      return Option.some(exit.value)
+    end
+    return Option.none()
+  end)
+end
+
 --- An Exit: a success with the oldest message, or the queue's failure once
 --- it is Done. nil if neither is ready. Never waits.
 ---@param q leffect.Queue
@@ -1062,6 +1081,7 @@ for _, name in ipairs({
   "takeBetween",
   "peek",
   "takeUnsafe",
+  "poll",
   "clear",
   "finish",
   "finishUnsafe",

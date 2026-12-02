@@ -311,7 +311,34 @@ function Semaphore.resize(sem, permits)
   end)
 end
 
+--- If `n` permits are free now, takes them, runs `effect`, releases them,
+--- and succeeds with `some(a)`. Otherwise succeeds with `none()` at once, and
+--- `effect` doesn't run (specifications/69-runtime-options.md §69.3).
+---@param sem leffect.Semaphore
+---@param n integer
+---@param effect leffect.Effect
+---@return leffect.Effect
+function Semaphore.withPermitsIfAvailable(sem, n, effect)
+  checkSemaphore(sem, "Semaphore.withPermitsIfAvailable")
+  checkCount(n, "Semaphore.withPermitsIfAvailable", "the number of permits")
+  checkEffect(effect, "Semaphore.withPermitsIfAvailable")
+  local Option = require("leffect.option")
+  return runtime.uninterruptibleMask(function(restore)
+    return core.suspend(function()
+      if sem.permits - sem.taken < n then
+        return exitSucceed(Option.none())
+      end
+      sem.taken = sem.taken + n
+      return core.onExit(core.map(restore(effect), Option.some), function()
+        releaseUnsafe(sem, n)
+        return nil
+      end)
+    end)
+  end)
+end
+
 for _, name in ipairs({
+  "withPermitsIfAvailable",
   "withPermits",
   "withPermit",
   "take",
