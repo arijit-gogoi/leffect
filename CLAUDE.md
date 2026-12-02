@@ -169,8 +169,8 @@ specifications/     -- the runtime design, one file per topic
     Console, and the M9 spec list. The user approved it on
     2026-12-02.
   - Part X (files `81`–`85`) covers M10: tracing, spans,
-    `tracerLogger`, and the M10 spec list. Drafted on 2026-12-02,
-    awaiting approval.
+    `tracerLogger`, and the M10 spec list. The user approved it on
+    2026-12-02.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of

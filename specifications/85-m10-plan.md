@@ -132,8 +132,10 @@ checks on the targets of §85, and the rock smoke test.
 
 ## 87. M10 decisions taken on the user's behalf (2026-12-02)
 
-The user asked: "Design M10". These choices were made here. They wait for
-the user's approval.
+The user asked: "Design M10". These choices were made here. On 2026-12-02
+the user approved them, keeping the six additions of decision 136: "1. keep
+them 2. approve 3. approve build M10". Items 2 and 3 are decisions 133 and
+132.
 
 126. **M10 follows v4's tracing.** It has these parts:
     - the `Tracer` module: `make`, `externalSpan`, `nativeTracer`,
@@ -182,9 +184,9 @@ the user's approval.
     `Layer.span`, `Layer.parentSpan`, `Layer.withSpan` and
     `Layer.withParentSpan`. Decision 113 didn't count them. The named
     `fn` is v4's usual way to make spans, and the four Layer functions
-    are how a layer gets one. They are below the cut line, and the user
-    can strike them. With them, M10 has thirty-seven items, against about
-    fifty for M9.
+    are how a layer gets one. They are below the cut line. The user kept
+    them. With them, M10 has thirty-seven items, against about fifty for
+    M9.
 137. **The ground truth comes from v4 under Node** (§85), as in decisions
     97, 109 and 124.
 138. **The cut line** (§86): the four `Layer` functions, then `Effect.fn`
