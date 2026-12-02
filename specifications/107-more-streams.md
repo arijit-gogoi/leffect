@@ -7,9 +7,8 @@ Part XII (M12) of the [Leffect specifications](README.md).
 M12 counts v4's names in three tiers (decision 159):
 - **Above the cut line:** 203 names. They are Stream's 146, Sink's 46,
   Pull's 9, `Take.toPull`, and `Cause.done`.
-- **Below the cut line:** 120 names in nine groups, A to I. Each group can
-  be struck on its own. The build does them after the core, in this order
-  (§110).
+- **Below the cut line:** 120 names in nine groups, A to I. The user kept
+  all nine. The build does them after the core, in this order (§110).
 - **Left out:** 23 names (§108).
 
 The semantics follow v4. Each row cites its line, and the ground truth
