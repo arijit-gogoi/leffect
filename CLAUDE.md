@@ -159,8 +159,8 @@ specifications/     -- the runtime design, one file per topic
     functions that waited for them, and the M8 spec list. The user
     approved it on 2026-12-02.
   - Part IX (files `74`–`78`) covers M9: logging, `Cause.pretty`, the
-    Console, and the M9 spec list. Drafted on 2026-12-02, awaiting
-    approval.
+    Console, and the M9 spec list. The user approved it on
+    2026-12-02.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of

@@ -123,7 +123,8 @@ checks on the format rules and on `Cause.pretty`, and the rock smoke test.
 ## 80. M9 decisions taken on the user's behalf (2026-12-02)
 
 The user asked: "Design M9 (logging). Include tracing if it does not make M9
-big." These choices were made here, for the user's approval.
+big." These choices were made here. On 2026-12-02 the user approved
+them: "approved. build M9".
 
 112. **M9 follows v4's logging.** It has these parts:
     - `LogLevel`;
