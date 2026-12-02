@@ -1410,6 +1410,34 @@ local groupF2 = {
     end,
   },
   {
+    "share keeps the source for idleTimeToLive",
+    "run",
+    function(ctx)
+      return Effect.scoped(Effect.gen(function(run)
+        local source = every(ctx, 100, { 1, 2, 3, 4 }):onStart(ctx.log("source starts"))
+        local s = run(source:share({ capacity = 16, idleTimeToLive = 150 }))
+        run(collectLog(ctx, "first", s:take(1)))
+        run(Effect.sleep(50))
+        run(collectLog(ctx, "second", s:take(1)))
+        run(Effect.sleep(300))
+        run(collectLog(ctx, "third", s:take(1)))
+      end))
+    end,
+  },
+  {
+    "share after its source ends, within idleTimeToLive",
+    "run",
+    function(ctx)
+      return Effect.scoped(Effect.gen(function(run)
+        local source = Stream.make(1, 2):onStart(ctx.log("source starts"))
+        local s = run(source:share({ capacity = 16, idleTimeToLive = 1000 }))
+        run(collectLog(ctx, "first", s))
+        run(Effect.sleep(100))
+        run(collectLog(ctx, "second", s))
+      end))
+    end,
+  },
+  {
     "share on a synchronous source",
     "run",
     function(ctx)
@@ -1482,6 +1510,29 @@ local groupF2 = {
         for _, fiber in ipairs(fibers) do
           run(fiber:join())
         end
+      end)
+    end,
+  },
+  {
+    "groupByKey closes idle groups",
+    "run",
+    function(ctx)
+      return Effect.gen(function(run)
+        local fibers = {}
+        local source = ctx.timed({ { 0, { 1 } }, { 100, { 3 } }, { 500, { 5 } }, { 800, { 8 } } })
+        local s = source:groupByKey(function(a)
+          return a % 2
+        end, { idleTimeToLive = 200 })
+        run(Stream.runForEach(s, function(pair)
+          return Effect.gen(function(run2)
+            run2(ctx.log("key " .. pair[1]))
+            fibers[#fibers + 1] = run2(Effect.fork(collectLog(ctx, "group " .. pair[1], pair[2])))
+          end)
+        end))
+        for _, fiber in ipairs(fibers) do
+          run(fiber:join())
+        end
+        run(ctx.log("outer done"))
       end)
     end,
   },
@@ -2420,6 +2471,20 @@ expected = {
     "t=100 second [1]",
     "t=100 end Success(nil)",
   },
+  ["share keeps the source for idleTimeToLive"] = {
+    "t=0 source starts",
+    "t=100 first [1]",
+    "t=200 second [2]",
+    "t=500 source starts",
+    "t=500 third [1]",
+    "t=500 end Success(nil)",
+  },
+  ["share after its source ends, within idleTimeToLive"] = {
+    "t=0 source starts",
+    "t=0 first [1,2]",
+    "t=100 second []",
+    "t=100 end Success(nil)",
+  },
   ["share on a synchronous source"] = {
     "t=0 got Success([1,2,3])",
     "t=0 end Success(nil)",
@@ -2453,5 +2518,15 @@ expected = {
     "t=500 group 0 [2]",
     "t=1000 outer done",
     "t=1000 end Success(nil)",
+  },
+  ["groupByKey closes idle groups"] = {
+    "t=0 key 1",
+    "t=300 group 1 [1,3]",
+    "t=500 key 1",
+    "t=700 group 1 [5]",
+    "t=800 key 0",
+    "t=800 group 0 [8]",
+    "t=800 outer done",
+    "t=800 end Success(nil)",
   },
 }
