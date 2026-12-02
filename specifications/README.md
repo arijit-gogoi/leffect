@@ -21,7 +21,8 @@ the items below the cut line included. The M8 design (Part VIII, §66–§73)
 was drafted and approved on 2026-12-02, and M8 was built the same day,
 the items below the cut line included. The M9 design (Part IX, §74–§80)
 was drafted and approved on 2026-12-02, and M9 was built the same day,
-the items below the cut line included.
+the items below the cut line included. The M10 design (Part X, §81–§87)
+was drafted on 2026-12-02.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are
@@ -198,3 +199,18 @@ decisions taken on the user's behalf.
 | [74-logging.md](74-logging.md) | §74 Logging: the model, §75 The Effect functions and LogLevel |
 | [76-loggers.md](76-loggers.md) | §76 Logger, §77 Cause.pretty, Console and JSON |
 | [78-m9-plan.md](78-m9-plan.md) | §78 Specs for M9, §79 Implementation order, §80 Decisions |
+
+### Part X: M10
+
+Part X designs M10: tracing. It follows 4.1.5's `Tracer.ts`, the tracer
+References, the tracing part of `internal/effect.ts`, and `tracerLogger`.
+All tracing state is in the fiber's context, as logging state is. Spans end
+with their effect's Exit. `CurrentLoggers` gains `tracerLogger`. Below the
+cut line are the `Layer` span functions and `Effect.fn`. §14 lists the
+deviations, and §87 the decisions taken on the user's behalf.
+
+| File | Sections |
+|---|---|
+| [81-tracing.md](81-tracing.md) | §81 Tracing: the model, §82 Making a span |
+| [83-spans.md](83-spans.md) | §83 The Effect functions, §84 tracerLogger, Layer and Effect.fn |
+| [85-m10-plan.md](85-m10-plan.md) | §85 Specs for M10, §86 Implementation order, §87 Decisions |

@@ -113,3 +113,11 @@ Each of these becomes at least one spec.
 42. **Log state follows the context** (M9). Levels,
     annotations, spans, loggers and the Console are References. A region
     changes them, and a forked child starts with its parent's (§74.1).
+43. **Tracing never changes a result** (M10 design). `withSpan`,
+    `withParentSpan`, `annotateSpans` and `linkSpans` give their effect's
+    Exit, and `annotateCurrentSpan` succeeds with nil (§83).
+44. **A span ends once, with its effect's Exit** (M10 design). It ends on
+    success, failure, defect and interruption. Later ends change nothing
+    (§81.3, §82.5).
+45. **Disabled tracing costs nothing** (M10 design). With tracing
+    disabled, no tracer is called and the clock is not read (§82.2).

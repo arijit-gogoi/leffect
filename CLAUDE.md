@@ -132,8 +132,10 @@ specifications/     -- the runtime design, one file per topic
   `defaultLogger`, the text formats, the console loggers and `layer`; the log
   References; `Cause.pretty`; a small `Console`; below the cut line, the
   structured and JSON formats and `Logger.batched`.
-- **M10, tracing:** `Tracer`, spans, `withSpan` and its relatives,
-  `tracerLogger`.
+- **M10, tracing:** `Tracer` and its spans; `withSpan` and its
+  relatives on Effect; the tracer References; `tracerLogger`, which joins
+  the default loggers; below the cut line, the `Layer` span functions and
+  `Effect.fn`.
 - **Later:** Stream, Schema, STM, platform modules.
 
 ## Reference
@@ -166,6 +168,9 @@ specifications/     -- the runtime design, one file per topic
   - Part IX (files `74`–`78`) covers M9: logging, `Cause.pretty`, the
     Console, and the M9 spec list. The user approved it on
     2026-12-02.
+  - Part X (files `81`–`85`) covers M10: tracing, spans,
+    `tracerLogger`, and the M10 spec list. Drafted on 2026-12-02,
+    awaiting approval.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of
