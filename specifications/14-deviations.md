@@ -99,6 +99,14 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Union texts (M11) | `{ readonly "_tag": "A", ... }` | `{ "_tag": "A", ... }` | Lua has no read-only tables (decision 154, §90.6). |
 | `filter.and` (M11) | `filter.and(other)` | `filter:and_(other)` | `and` is a Lua keyword (decision 142). |
 | Checks on other types (M11) | `Order.Number` puts a string above every number; `RegExp.test` reads a number as its text; `s.trim()` on a number throws | A check fails a value of a type it doesn't take: the comparisons and `isMultipleOf` a non-number, the string checks a non-string | Lua's comparisons raise on mixed types; a type error isn't a defect (§91.4). |
+| Channel (M12) | A public module, under Stream and Sink | Internal; the functions that take or return a channel are left out | Its functions aren't a stable API yet (decision 160, §99.2). |
+| Fibers in a stream (M12) | `callback`, `haltWhen` and `mapEffect` start fibers at once; capacity-0 queues, takes and exit observers resume waiters inline | Forks start on the next tick, and wakeups are scheduled | Invariant 1 and the `forkIn` row above. Values, per-source order, kept chunks, end and failure rules match; interleavings at one instant and lossy buffers fed by synchronous sources can differ (decision 163, §104.1). |
+| Empty chunks (M12) | `mapArray`, `mapArrayEffect` and `flattenArray` emit `[]` when given one | They skip it and pull again | Downstream operators read a chunk's first element (decision 165, §102.7). |
+| Stream indexes and tuples (M12) | `f(a, i)` with `i` from 0; tuples are arrays | `i` from 1; tuples are lists read by position | As M2's indexes; a list can hold a nil value (decisions 166, 167). |
+| `catch` (M12) | `Stream.catch`, `Sink.catch` | `catchAll` | As Effect's `catchAll` above (decision 169). |
+| Iterables (M12) | Any iterable; `fromIteratorSucceed` takes an iterator | Lists; `fromIteratorSucceed` takes a generic-for triple | Lua has no iterable protocol (decision 170, §99.7). |
+| Text and bytes (M12) | `decodeText`, `encodeText`, `mkUint8Array`, `mkArrayBuffer`, `limitBytes` | Left out | A Lua string is the bytes (decision 171, §108). |
+| Keywords (M12) | `Stream.repeat`; `intersperseAffixes`' option `end` | `repeat_`; `end_` | Lua keywords (decision 173). |
 | Log values (M9) | `console.log` prints non-strings with `util.inspect` | `leffect.format` text | The same text on both runtimes (§76.2, decision 120). |
 | `Cause.pretty` (M9) | A plain object is named `Error`; every JavaScript falsy value is an unknown error; the JavaScript stack | A tagged table is named by its `_tag`; only nil and false are unknown errors; the Lua traceback | Tagged tables play the role of `Data.TaggedError` (§77.1, decision 121). |
 | Nil annotation (M9) | The key stays, with `undefined` | The key is removed | A Lua table can't hold nil (§75.2, decision 122). |
@@ -135,7 +143,9 @@ Everything else follows 4.1.5:
   failures? Effect treats it as non-error in some runners.
 - **Immediate start:** v4's `startImmediately` for forks, and its immediate
   `runFork`, save a tick. They are safe under invariant 1 only when no loop is
-  running. Skip them until a benchmark asks for them.
+  running. Skip them until a benchmark asks for them. M12's streams fork
+  on the next tick too, and pin only the orders that don't depend on it
+  (§104.1).
 - **Fiber-aware tracebacks:** closed by M10. M1 gives Lua
   tracebacks for defects only. v4 annotates causes with stack frames, which
   capture JavaScript stacks, and M10 leaves them out (decision 134).
@@ -168,7 +178,9 @@ Everything else follows 4.1.5:
   - FiberHandle, FiberMap and FiberSet;
   - Pool, RcRef, RcMap, ScopedRef, Cache and LayerMap.
 
-  SubscriptionRef waits for Stream, and the Tx modules wait for STM.
+  M12 adds SubscriptionRef below the cut line (§107.9), with private
+  versions of RcRef and RcMap for `share` and `groupBy` (§107.6). The Tx
+  modules wait for STM.
 - **Custom PubSub buffers and strategies (M4):** v4's `PubSub.make` accepts
   both. Leffect keeps them internal until someone needs one (§38.5).
 - **The cost of a wake pass (M4):** each pass walks its line from the start.
@@ -185,3 +197,12 @@ Everything else follows 4.1.5:
 - **Wall time from the monotonic clock (M6):** v4 derives wall nanoseconds
   from the monotonic clock plus an origin, and re-anchors when they drift
   apart by more than a second. Leffect reads the two separately (§51.3).
+- **Effect combinators (M12):** v4's Effect has `forever`, `whileLoop`,
+  `tap`, `tapError`, `onError`, `matchCauseEffect`, `mapError`, `andThen`,
+  `zip`, `ignoreCause`, `failSync`, `failCauseSync` and `flatten`, and
+  more. M12 writes the ones Stream needs in an internal module (§99.1).
+  Making them public, with specs, is its own piece of work.
+- **A public Channel (M12):** v4's Channel (154 names) is the layer under
+  Stream and Sink, and custom operators build on it. M12 keeps it internal
+  (§99.2); the functions that take or return a channel come with it
+  (§108).

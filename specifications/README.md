@@ -25,7 +25,8 @@ the items below the cut line included. The M10 design (Part X, §81–§87)
 was drafted and approved on 2026-12-02, and M10 was built the same day,
 the items below the cut line included. The M11 design (Part XI, §88–§98)
 was drafted and approved on 2026-12-02, and M11 was built the same day,
-the items below the cut line included.
+the items below the cut line included. The M12 design (Part XII,
+§99–§111) was drafted on 2026-12-02.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are
@@ -238,3 +239,27 @@ the decisions taken on the user's behalf.
 | [92-transformations.md](92-transformations.md) | §92 Transformations, §93 Issues and messages |
 | [94-more-schemas.md](94-more-schemas.md) | §94 Below the cut line, §95 Left out |
 | [96-m11-plan.md](96-m11-plan.md) | §96 Specs for M11, §97 Implementation order, §98 Decisions |
+
+### Part XII: M12
+
+Part XII designs M12: Stream. It follows 4.1.5's `Stream.ts`, `Sink.ts`,
+`Pull.ts` and `Take.ts`, the parts of `Channel.ts` under them, and
+`SubscriptionRef.ts`. Stream needs no other Later module. A stream is
+pulled one chunk at a time; a run builds it in a scope and closes the
+scope when it ends, so its resources and fibers end with it. Channel stays
+internal. Leffect's fibers start on the next tick and its wakeups are
+scheduled, so concurrent operators keep v4's values, orders per source,
+chunks and end rules, but not every interleaving (§104.1). Below the cut
+line are nine groups, SubscriptionRef among them. §108 lists what is left
+out, §14 the deviations, and §111 the decisions taken on the user's
+behalf. Files with three-digit numbers sort before `11-` in a listing;
+the rule above still finds each section.
+
+| File | Sections |
+|---|---|
+| [99-stream.md](99-stream.md) | §99 Stream: the model, §100 Running a stream |
+| [101-sources.md](101-sources.md) | §101 Sources, §102 Transforming a stream |
+| [103-combining.md](103-combining.md) | §103 Sequencing, errors and resources, §104 Concurrency |
+| [105-time.md](105-time.md) | §105 Time, §106 Sink |
+| [107-more-streams.md](107-more-streams.md) | §107 Below the cut line, §108 Left out |
+| [109-m12-plan.md](109-m12-plan.md) | §109 Specs for M12, §110 Implementation order, §111 Decisions |

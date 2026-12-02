@@ -149,7 +149,14 @@ specifications/     -- the runtime design, one file per topic
   `SchemaTransformation`; `SchemaIssue` and its default formatter; below
   the cut line, more checks, defaults, tagged structs, the rest forms, and
   the Option and Result schemas.
-- **Later:** Stream, STM, platform modules.
+- **M12, Stream:** streams on pulls and chunks, with Pull, Take and
+  Sink, and an internal Channel; the sources, the operators, the runners;
+  errors, resources and retry; concurrency (`mapEffect`, `merge`,
+  `flatMap`, `switchMap`, `buffer`, `zip`) and time; below the cut line,
+  more sources, operators and error handling, merging, zipping and
+  racing, rate limits and aggregation, broadcasting and grouping, Do
+  notation, more sinks, and SubscriptionRef.
+- **Later:** STM, platform modules.
 
 ## Reference
 
@@ -187,6 +194,9 @@ specifications/     -- the runtime design, one file per topic
   - Part XI (files `88`–`96`) covers M11: Schema, its checks,
     transformations and issues, and the M11 spec list. The user approved
     it on 2026-12-02.
+  - Part XII (files `99`–`109`) covers M12: Stream, Sink, Pull and Take,
+    concurrency and time, the cut-line groups, and the M12 spec list.
+    Drafted 2026-12-02; not approved yet.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of

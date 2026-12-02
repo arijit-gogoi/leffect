@@ -132,3 +132,20 @@ Each of these becomes at least one spec.
 49. **Encoding is decoding the flipped schema** (M11).
     `encodeUnknownExit(s)(x)` equals `decodeUnknownExit(flip(s))(x)`
     (§89.3).
+50. **A chunk is never empty** (M12). Every chunk that a stream emits
+    holds at least one element. The operators that could pass an empty
+    list on skip it (§99.6, §102.7).
+51. **A run releases everything before it returns** (M12). A runner
+    closes the run's scope after its result is known and before its effect
+    completes, so every finalizer of the run has run (§100.2).
+52. **A finalizer of a stream runs once** (M12), with the exit of the
+    scope it belongs to: a success at its part's end, a failure as the
+    failure passes, or the enclosing scope's exit when the part was stopped
+    early (§100.2).
+53. **A source's order is kept** (M12). The values of one source that
+    reach the output come in their order, through every operator,
+    concurrent ones included, except those run with `unordered = true`
+    (§104.1, §104.2).
+54. **A stream's fibers end with it** (M12). Closing the scope of a
+    stream interrupts every fiber that the stream forked, and waits for it
+    (§104.1).
