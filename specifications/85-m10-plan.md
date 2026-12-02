@@ -45,6 +45,8 @@ start time is `1e9` as in `trace.out`. Fiber ids come from the fiber.
   same holds when timing is off, which gives the times 0.
 - Sampling: each case of §82.3, in the order of its rules. Mutation
   target: each of the three rules.
+- An unknown `options.level` raises at level 2. An unknown level provided
+  through `CurrentTraceLevel` or `MinimumTraceLevel` makes the effect die.
 - Attributes: the `a = 9` case. Specs compare attributes as records.
 - Links: the order case of §83.4. Mutation target: the order.
 - A custom tracer through `withTracer` gets the fields of §81.2. Under Node,

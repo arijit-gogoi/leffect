@@ -235,6 +235,12 @@ Under Node:
 An unsampled span is still made, ended and given its events. The tracer
 decides what to export.
 
+Levels follow §74.2. An unknown `options.level` raises at level 2 when the
+function is called, with `"LogLevel: unknown level "` and the value. An
+unknown level that reaches a span through `CurrentTraceLevel` or
+`MinimumTraceLevel` is checked when the span is made, and the effect dies,
+as a log call does.
+
 ### 82.4 The noop span
 
 A noop span has `_tag = "Span"`, `spanId` and `traceId` `"noop"`,
