@@ -69,8 +69,8 @@ local function keyOrder(a, b)
   return a < b
 end
 
---- A value as text: lists with `n` as `[1,2]`, Options as `some(x)` and
---- `none`, strings quoted, nil as `nil`.
+--- A value as text: lists with `n` as `[1,2]`, records as `{"k":v}`, Options
+--- as `some(x)` and `none`, strings quoted, nil as `nil`.
 ---@param value any
 ---@return string
 show = function(value)
@@ -127,7 +127,7 @@ show = function(value)
   table.sort(keys, keyOrder)
   local parts = {}
   for i, k in ipairs(keys) do
-    parts[i] = tostring(k) .. "=" .. show(value[k])
+    parts[i] = string.format("%q", tostring(k)) .. ":" .. show(value[k])
   end
   return "{" .. table.concat(parts, ",") .. "}"
 end

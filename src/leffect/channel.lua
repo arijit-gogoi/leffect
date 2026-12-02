@@ -478,8 +478,9 @@ function Channel.flatMapSequential(channel, f)
   end)
 end
 
---- On a failure that isn't a Done, closes the channel's scope with it and
---- goes on with `f(cause)`'s channel (Channel.ts 5528).
+--- On a failure that isn't a Done, calls `f(cause)`, closes the channel's
+--- scope with the failure, and goes on with `f(cause)`'s channel, built in a
+--- new scope (Channel.ts 5528).
 ---@param channel leffect.Channel
 ---@param f fun(cause: leffect.Cause): leffect.Channel
 ---@return leffect.Channel
@@ -494,8 +495,9 @@ function Channel.catchCause(channel, f)
         end
         local closing = forked
         forked = Scope.forkUnsafe(scope)
+        local build = f(cause).transform(upstream, forked)
         return flatMap(Scope.close(closing, exitFailCause(cause)), function()
-          return flatMap(f(cause).transform(upstream, forked), function(childPull)
+          return flatMap(build, function(childPull)
             currentPull = childPull
             return childPull
           end)
@@ -504,6 +506,272 @@ function Channel.catchCause(channel, f)
       return suspend(function()
         return currentPull
       end)
+    end)
+  end)
+end
+
+--- Runs `effect` at the first pull, before the channel is built (Channel.ts
+--- 10263).
+---@param channel leffect.Channel
+---@param effect leffect.Effect
+---@return leffect.Channel
+function Channel.onStart(channel, effect)
+  return Channel.unwrap(map(effect, function()
+    return channel
+  end))
+end
+
+--- Runs `f(element)`, an effect, on the first element, before it is emitted
+--- (Channel.ts 10318).
+---@param channel leffect.Channel
+---@param f fun(element: any): leffect.Effect
+---@return leffect.Channel
+function Channel.onFirst(channel, f)
+  return Channel.transformPull(channel, function(pull)
+    return core.sync(function()
+      local isFirst = true
+      local pullFirst = EffectExtra.tap(pull, function(element)
+        isFirst = false
+        return f(element)
+      end)
+      return suspend(function()
+        if isFirst then
+          return pullFirst
+        end
+        return pull
+      end)
+    end)
+  end)
+end
+
+--- Runs `effect` when the channel ends, before downstream sees the end
+--- (Channel.ts 10389).
+---@param channel leffect.Channel
+---@param effect leffect.Effect
+---@return leffect.Channel
+function Channel.onEnd(channel, effect)
+  return Channel.transformPull(channel, function(pull)
+    return exitSucceed(catchDone(pull, function(leftover)
+      return flatMap(effect, function()
+        return Cause.done(leftover)
+      end)
+    end))
+  end)
+end
+
+--- When the channel ends without emitting, closes its scope with the end
+--- and goes on with `f(leftover)`'s channel (Channel.ts 3562). `f` is called
+--- before the scope closes.
+---@param channel leffect.Channel
+---@param f fun(leftover: any): leffect.Channel
+---@return leffect.Channel
+function Channel.orElseIfEmpty(channel, f)
+  return fromTransform(function(upstream, scope)
+    return core.sync(function()
+      local currentPull
+      local forked = Scope.forkUnsafe(scope)
+      local makePull = flatMap(channel.transform(upstream, forked), function(pull)
+        local first = catchDone(
+          EffectExtra.tap(pull, function()
+            currentPull = pull
+            return exitVoid
+          end),
+          function(leftover)
+            local build = f(leftover).transform(upstream, scope)
+            return flatMap(Scope.close(forked, exitSucceed(leftover)), function()
+              return flatMap(build, function(built)
+                currentPull = built
+                return built
+              end)
+            end)
+          end
+        )
+        currentPull = first
+        return first
+      end)
+      return suspend(function()
+        return currentPull or makePull
+      end)
+    end)
+  end)
+end
+
+--- Runs the channel in a child scope; when it ends or fails, closes that
+--- scope with the exit, runs `onExit(exit, scope)`, and runs the channel
+--- again (Channel.ts 3944).
+---@param channel leffect.Channel
+---@param onExit fun(exit: leffect.Exit, scope: leffect.Scope): leffect.Effect
+---@return leffect.Channel
+function Channel.repeatLoop(channel, onExit)
+  return fromTransform(function(upstream, scope)
+    return core.sync(function()
+      local currentPull
+      local makePull
+      makePull = function()
+        local runScope = Scope.forkUnsafe(scope)
+        return flatMap(channel.transform(upstream, runScope), function(pull)
+          currentPull = core.catchCause(pull, function(cause)
+            local exit = doneExitFromCause(cause)
+            return flatMap(Scope.close(runScope, exit), function()
+              return flatMap(onExit(exit, scope), makePull)
+            end)
+          end)
+          return currentPull
+        end)
+      end
+      return suspend(function()
+        return currentPull or makePull()
+      end)
+    end)
+  end)
+end
+
+--- Provides `service` under `key` to the build and to every pull (Channel.ts
+--- 10621).
+---@param channel leffect.Channel
+---@param key leffect.Context.Key
+---@param service any
+---@return leffect.Channel
+function Channel.provideService(channel, key, service)
+  return fromTransform(function(upstream, scope)
+    return map(
+      Effect.provideService(channel.transform(upstream, scope), key, service),
+      function(pull)
+        return Effect.provideService(pull, key, service)
+      end
+    )
+  end)
+end
+
+--- Runs `effect` when the channel is built and provides its value under
+--- `key` (Channel.ts 10675).
+---@param channel leffect.Channel
+---@param key leffect.Context.Key
+---@param effect leffect.Effect
+---@return leffect.Channel
+function Channel.provideServiceEffect(channel, key, effect)
+  return fromTransform(function(upstream, scope)
+    return flatMap(effect, function(service)
+      return Channel.provideService(channel, key, service).transform(upstream, scope)
+    end)
+  end)
+end
+
+--- Merges `context` over the current one, for the build and every pull
+--- (Channel.ts 10578).
+---@param channel leffect.Channel
+---@param context leffect.Context
+---@return leffect.Channel
+function Channel.provideContext(channel, context)
+  return fromTransform(function(upstream, scope)
+    return map(Effect.provideContext(channel.transform(upstream, scope), context), function(pull)
+      return Effect.provideContext(pull, context)
+    end)
+  end)
+end
+
+--- Provides `f(context)`, computed when the channel is built (Channel.ts
+--- 10821).
+---@param channel leffect.Channel
+---@param f fun(context: leffect.Context): leffect.Context
+---@return leffect.Channel
+function Channel.updateContext(channel, f)
+  return fromTransform(function(upstream, scope)
+    return Effect.contextWith(function(context)
+      return Channel.provideContext(channel, f(context)).transform(upstream, scope)
+    end)
+  end)
+end
+
+local Layer
+
+--- Builds the layer in the run's scope when the channel is built, and
+--- provides its services (Channel.ts 10744). With `options.local`, the build
+--- doesn't share the current MemoMap.
+---@param channel leffect.Channel
+---@param layer leffect.Layer
+---@param options { local: boolean? }?
+---@return leffect.Channel
+function Channel.provideLayer(channel, layer, options)
+  Layer = Layer or require("leffect.layer")
+  return fromTransform(function(upstream, scope)
+    local build
+    if options and options["local"] then
+      build = Layer.buildWithMemoMap(layer, Layer.makeMemoMapUnsafe(), scope)
+    else
+      build = Layer.buildWithScope(layer, scope)
+    end
+    return flatMap(build, function(context)
+      return map(Effect.provideContext(channel.transform(upstream, scope), context), function(pull)
+        return Effect.provideContext(pull, context)
+      end)
+    end)
+  end)
+end
+
+local Schedule
+
+local function identity(value)
+  return value
+end
+
+--- Runs the channel again after an error, following `schedule`, whose input
+--- is the error (Channel.ts 8221). The schedule starts again whenever an
+--- attempt emits its first element. Defects and interrupts are never
+--- retried. `Schedule.CurrentMetadata` holds the step's metadata.
+---@param channel leffect.Channel
+---@param schedule leffect.Schedule|fun(identity: function): leffect.Schedule
+---@return leffect.Channel
+function Channel.retry(channel, schedule)
+  Schedule = Schedule or require("leffect.schedule")
+  local CurrentMetadata = Schedule.CurrentMetadata
+  return Channel.suspend(function()
+    local step
+    local meta = CurrentMetadata.defaultValue()
+    local withMeta = Channel.provideServiceEffect(
+      channel,
+      CurrentMetadata,
+      core.sync(function()
+        return meta
+      end)
+    )
+    local withReset = Channel.onFirst(withMeta, function()
+      step = nil
+      return exitVoid
+    end)
+    local resolved = schedule
+    if type(schedule) == "function" then
+      resolved = schedule(identity)
+    end
+    ---@cast resolved leffect.Schedule
+    return Channel.repeatLoop(withReset, function(exit, scope)
+      if exit._op == core.OP_SUCCESS then
+        return Cause.done(exit.value)
+      end
+      local found, err = Cause.findRecoverableError(exit.cause)
+      if not found then
+        return exitFailCause(err)
+      end
+      local stepping = suspend(function()
+        local function run(stepFn)
+          return map(stepFn(err), function(m)
+            meta = m
+          end)
+        end
+        if step then
+          return run(step)
+        end
+        return flatMap(Schedule.toStepWithMetadata(resolved), function(stepFn)
+          step = stepFn
+          return run(stepFn)
+        end)
+      end)
+      return Scope.provide(
+        catchDone(stepping, function()
+          return exitFailCause(Cause.fail(err))
+        end),
+        scope
+      )
     end)
   end)
 end

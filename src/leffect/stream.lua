@@ -15,6 +15,7 @@
 
 local Cause = require("leffect.cause")
 local Channel = require("leffect.channel")
+local Context = require("leffect.context")
 local Effect = require("leffect.effect")
 local EffectExtra = require("leffect.effectextra")
 local Equal = require("leffect.equal")
@@ -22,7 +23,9 @@ local Option = require("leffect.option")
 local PubSub = require("leffect.pubsub")
 local Queue = require("leffect.queue")
 local Result = require("leffect.result")
+local Scope = require("leffect.scope")
 local Sink = require("leffect.sink")
+local Tracer = require("leffect.tracer")
 local core = require("leffect.core")
 local runtime = require("leffect.runtime")
 
@@ -36,6 +39,15 @@ local flatMap, map, suspend = core.flatMap, core.map, core.suspend
 local whileLoop = EffectExtra.whileLoop
 local normalize, normalizeNonEmpty = Channel.normalize, Channel.normalizeNonEmpty
 local describe = runtime.describe
+
+-- leffect.schedule requires leffect.effect, which the stream modules don't
+-- need at load time; it is required on first use.
+local Schedule
+
+local function getSchedule()
+  Schedule = Schedule or require("leffect.schedule")
+  return Schedule
+end
 
 local Stream = {}
 
@@ -120,6 +132,31 @@ local StreamMT = { __index = methods, __name = "leffect.Stream" }
 ---@field catchAll fun(self: leffect.Stream, ...: any): leffect.Stream
 ---@field mapError fun(self: leffect.Stream, ...: any): leffect.Stream
 ---@field tapError fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field flatten fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field flattenArray fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field flattenIterable fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field prepend fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field onStart fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field onFirst fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field onEnd fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field catchIf fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field catchTag fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field catchTags fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field catchDefect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field orElseIfEmpty fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field orElseSucceed fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field ignore fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field ignoreCause fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field orDie fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field tapCause fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field retry fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field provide fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field provideContext fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field provideService fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field provideServiceEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field updateContext fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field updateService fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field withSpan fun(self: leffect.Stream, ...: any): leffect.Stream
 
 --- The default chunk size of `range` and `fromIteratorSucceed` (Channel.ts
 --- 473).
@@ -2348,6 +2385,391 @@ function Stream.tapError(stream, f)
   end))
 end
 
+-- Sequencing, more (§103.1) ---------------------------------------------------
+
+--- `flatMap` with each element as the inner stream (Stream.ts 3104).
+---@param stream leffect.Stream
+---@param options { concurrency: (number|"unbounded")?, bufferSize: integer? }?
+---@return leffect.Stream
+function Stream.flatten(stream, options)
+  checkStream(stream, "Stream.flatten")
+  return Stream.flatMap(stream, identity, options)
+end
+
+--- Emits each element, a list, as a chunk; empty lists are skipped
+--- (Stream.ts 3152, decision 165). A list without `n` is read with `#`.
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.flattenArray(stream)
+  checkStream(stream, "Stream.flattenArray")
+  return fromChannel(Channel.transformPull(Channel.flattenArray(stream.channel), function(pull)
+    local loop
+    loop = flatMap(pull, function(list)
+      local chunk, n = asChunk(list)
+      if n == 0 then
+        return loop
+      end
+      return exitSucceed(chunk)
+    end)
+    return exitSucceed(loop)
+  end))
+end
+
+--- With lists for iterables, `flattenArray` (Stream.ts 3846, decision 170).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.flattenIterable(stream)
+  checkStream(stream, "Stream.flattenIterable")
+  return Stream.flattenArray(stream)
+end
+
+--- Emits the list's values, as one chunk, then the stream (Stream.ts 4052).
+---@param stream leffect.Stream
+---@param list table
+---@return leffect.Stream
+function Stream.prepend(stream, list)
+  checkStream(stream, "Stream.prepend")
+  return Stream.concat(fromArray(list, "Stream.prepend"), stream)
+end
+
+--- Runs `effect` at the first pull, before the stream is built (Stream.ts
+--- 17901).
+---@param stream leffect.Stream
+---@param effect leffect.Effect
+---@return leffect.Stream
+function Stream.onStart(stream, effect)
+  checkStream(stream, "Stream.onStart")
+  checkEffect(effect, "Stream.onStart")
+  return fromChannel(Channel.onStart(stream.channel, effect))
+end
+
+--- Runs `f(a)`, an effect, on the first element, after its chunk is pulled
+--- and before it is emitted (Stream.ts 17983).
+---@param stream leffect.Stream
+---@param f fun(a: any): leffect.Effect
+---@return leffect.Stream
+function Stream.onFirst(stream, f)
+  checkStream(stream, "Stream.onFirst")
+  checkFunction(f, "Stream.onFirst")
+  return fromChannel(Channel.onFirst(stream.channel, function(chunk)
+    return f(chunk[1])
+  end))
+end
+
+--- Runs `effect` when the stream ends without failing, before downstream
+--- sees the end (Stream.ts 18063).
+---@param stream leffect.Stream
+---@param effect leffect.Effect
+---@return leffect.Stream
+function Stream.onEnd(stream, effect)
+  checkStream(stream, "Stream.onEnd")
+  checkEffect(effect, "Stream.onEnd")
+  return fromChannel(Channel.onEnd(stream.channel, effect))
+end
+
+-- Errors, more (§103.3) -------------------------------------------------------
+
+---@param inner any
+---@param name string
+---@return leffect.Channel
+local function channelOfResult(inner, name)
+  if getmetatable(inner) ~= StreamMT then
+    error(name .. ": expected a function that returns a stream, got " .. describe(inner), 0)
+  end
+  return inner.channel
+end
+
+--- On an error for which `predicate(e)` is true, goes on with `f(e)`'s
+--- stream; other errors go to `orElse(e)` when given, or fail again
+--- (Stream.ts 8351).
+---@param stream leffect.Stream
+---@param predicate fun(e: any): boolean
+---@param f fun(e: any): leffect.Stream
+---@param orElse (fun(e: any): leffect.Stream)?
+---@return leffect.Stream
+function Stream.catchIf(stream, predicate, f, orElse)
+  checkStream(stream, "Stream.catchIf")
+  checkFunction(predicate, "Stream.catchIf")
+  checkFunction(f, "Stream.catchIf")
+  if orElse ~= nil then
+    checkFunction(orElse, "Stream.catchIf")
+  end
+  return Stream.catchAll(stream, function(e)
+    if predicate(e) then
+      return f(e)
+    elseif orElse then
+      return orElse(e)
+    end
+    return Stream.fail(e)
+  end)
+end
+
+--- `catchIf` on an error whose `_tag` is `tag`, or one of a list of tags
+--- (Stream.ts 8731).
+---@param stream leffect.Stream
+---@param tag string|string[]
+---@param f fun(e: table): leffect.Stream
+---@param orElse (fun(e: any): leffect.Stream)?
+---@return leffect.Stream
+function Stream.catchTag(stream, tag, f, orElse)
+  checkStream(stream, "Stream.catchTag")
+  local predicate
+  if type(tag) == "table" then
+    predicate = function(e)
+      if type(e) ~= "table" or e._tag == nil then
+        return false
+      end
+      for i = 1, #tag do
+        if tag[i] == e._tag then
+          return true
+        end
+      end
+      return false
+    end
+  else
+    predicate = function(e)
+      return type(e) == "table" and e._tag ~= nil and e._tag == tag
+    end
+  end
+  return Stream.catchIf(stream, predicate, f, orElse)
+end
+
+--- On an error whose `_tag` is a key of `cases`, goes on with
+--- `cases[tag](e)`'s stream, as `catchIf` (Stream.ts 8935).
+---@param stream leffect.Stream
+---@param cases table<string, fun(e: table): leffect.Stream>
+---@param orElse (fun(e: any): leffect.Stream)?
+---@return leffect.Stream
+function Stream.catchTags(stream, cases, orElse)
+  checkStream(stream, "Stream.catchTags")
+  if type(cases) ~= "table" then
+    error("Stream.catchTags: expected a table of handlers, got " .. describe(cases), 2)
+  end
+  return Stream.catchIf(stream, function(e)
+    return type(e) == "table" and type(e._tag) == "string" and cases[e._tag] ~= nil
+  end, function(e)
+    return cases[e._tag](e)
+  end, orElse)
+end
+
+--- On a failure with a defect, goes on with `f(defect)`'s stream, the first
+--- defect (Stream.ts 7718).
+---@param stream leffect.Stream
+---@param f fun(defect: any): leffect.Stream
+---@return leffect.Stream
+function Stream.catchDefect(stream, f)
+  checkStream(stream, "Stream.catchDefect")
+  checkFunction(f, "Stream.catchDefect")
+  return Stream.catchCause(stream, function(cause)
+    local found, defect = Cause.findDefect(cause)
+    if found then
+      return f(defect)
+    end
+    return Stream.failCause(cause)
+  end)
+end
+
+--- When the stream ends without emitting, goes on with `f()`'s stream,
+--- after the stream's scope closes with a success (Stream.ts 10097).
+---@param stream leffect.Stream
+---@param f fun(): leffect.Stream
+---@return leffect.Stream
+function Stream.orElseIfEmpty(stream, f)
+  checkStream(stream, "Stream.orElseIfEmpty")
+  checkFunction(f, "Stream.orElseIfEmpty")
+  return fromChannel(Channel.orElseIfEmpty(stream.channel, function()
+    return channelOfResult(f(), "Stream.orElseIfEmpty")
+  end))
+end
+
+--- On an error, as `catchAll`, emits `f(e)` as a last element and ends
+--- (Stream.ts 10185).
+---@param stream leffect.Stream
+---@param f fun(e: any): any
+---@return leffect.Stream
+function Stream.orElseSucceed(stream, f)
+  checkStream(stream, "Stream.orElseSucceed")
+  checkFunction(f, "Stream.orElseSucceed")
+  return Stream.catchAll(stream, function(e)
+    return Stream.succeed(f(e))
+  end)
+end
+
+--- On an error, as `catchAll`, ends (Stream.ts 10340).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.ignore(stream)
+  checkStream(stream, "Stream.ignore")
+  return Stream.catchAll(stream, function()
+    return Stream.empty
+  end)
+end
+
+--- On any failure, ends (Stream.ts 10396).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.ignoreCause(stream)
+  checkStream(stream, "Stream.ignoreCause")
+  return Stream.catchCause(stream, function()
+    return Stream.empty
+  end)
+end
+
+--- Turns each error into a defect with the same value (Stream.ts 10277).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.orDie(stream)
+  checkStream(stream, "Stream.orDie")
+  return Stream.catchAll(stream, Stream.die)
+end
+
+--- On a failure, runs `f(cause)`, an effect, then fails with the same cause
+--- (Stream.ts 7819).
+---@param stream leffect.Stream
+---@param f fun(cause: leffect.Cause): leffect.Effect
+---@return leffect.Stream
+function Stream.tapCause(stream, f)
+  checkStream(stream, "Stream.tapCause")
+  checkFunction(f, "Stream.tapCause")
+  return Stream.catchCause(stream, function(cause)
+    return Stream.fromEffectDrain(flatMap(f(cause), function()
+      return exitFailCause(cause)
+    end))
+  end)
+end
+
+-- Retry (§103.4) --------------------------------------------------------------
+
+--- Runs the stream again after an error, following `policy`, a schedule or a
+--- function that returns one (Stream.ts 10454). The schedule starts again
+--- whenever an attempt emits its first element; when it ends, the stream
+--- fails with the last error. Defects and interrupts are never retried.
+---@param stream leffect.Stream
+---@param policy leffect.Schedule|fun(identity: function): leffect.Schedule
+---@return leffect.Stream
+function Stream.retry(stream, policy)
+  checkStream(stream, "Stream.retry")
+  if type(policy) ~= "function" and not getSchedule().isSchedule(policy) then
+    error("Stream.retry: expected a Schedule, got " .. describe(policy), 2)
+  end
+  return fromChannel(Channel.retry(stream.channel, policy))
+end
+
+-- Services and spans (§103.5) -------------------------------------------------
+
+---@param key any
+---@param name string
+local function checkKey(key, name)
+  if not Context.isKey(key) then
+    error(name .. ": expected a Context key, got " .. describe(key), 3)
+  end
+end
+
+--- Builds the layer in the stream's scope when the stream is built, and
+--- provides its services to the build and every pull. A Context is provided
+--- as `provideContext` (Stream.ts 18239).
+---@param stream leffect.Stream
+---@param source leffect.Layer|leffect.Context
+---@param options { local: boolean? }?
+---@return leffect.Stream
+function Stream.provide(stream, source, options)
+  checkStream(stream, "Stream.provide")
+  checkOptions(options, "Stream.provide")
+  if Context.isContext(source) then
+    ---@cast source leffect.Context
+    return fromChannel(Channel.provideContext(stream.channel, source))
+  end
+  local Layer = require("leffect.layer")
+  if not Layer.isLayer(source) then
+    error("Stream.provide: expected a Layer or a Context, got " .. describe(source), 2)
+  end
+  ---@cast source leffect.Layer
+  return fromChannel(Channel.provideLayer(stream.channel, source, options))
+end
+
+--- Merges `context` over the current one, for the build and every pull.
+---@param stream leffect.Stream
+---@param context leffect.Context
+---@return leffect.Stream
+function Stream.provideContext(stream, context)
+  checkStream(stream, "Stream.provideContext")
+  if not Context.isContext(context) then
+    error("Stream.provideContext: expected a Context, got " .. describe(context), 2)
+  end
+  return fromChannel(Channel.provideContext(stream.channel, context))
+end
+
+--- Provides `service` under `key`, for the build and every pull.
+---@param stream leffect.Stream
+---@param key leffect.Context.Key
+---@param service any
+---@return leffect.Stream
+function Stream.provideService(stream, key, service)
+  checkStream(stream, "Stream.provideService")
+  checkKey(key, "Stream.provideService")
+  return fromChannel(Channel.provideService(stream.channel, key, service))
+end
+
+--- Runs `effect` once per run, when the stream is built, and provides its
+--- value under `key`.
+---@param stream leffect.Stream
+---@param key leffect.Context.Key
+---@param effect leffect.Effect
+---@return leffect.Stream
+function Stream.provideServiceEffect(stream, key, effect)
+  checkStream(stream, "Stream.provideServiceEffect")
+  checkKey(key, "Stream.provideServiceEffect")
+  checkEffect(effect, "Stream.provideServiceEffect")
+  return fromChannel(Channel.provideServiceEffect(stream.channel, key, effect))
+end
+
+--- Provides `f(context)`, computed once when the stream is built.
+---@param stream leffect.Stream
+---@param f fun(context: leffect.Context): leffect.Context
+---@return leffect.Stream
+function Stream.updateContext(stream, f)
+  checkStream(stream, "Stream.updateContext")
+  checkFunction(f, "Stream.updateContext")
+  return fromChannel(Channel.updateContext(stream.channel, f))
+end
+
+--- Provides `f(service)` under `key`, computed once when the stream is built
+--- (Stream.ts 18840).
+---@param stream leffect.Stream
+---@param key leffect.Context.Key
+---@param f fun(service: any): any
+---@return leffect.Stream
+function Stream.updateService(stream, key, f)
+  checkStream(stream, "Stream.updateService")
+  checkKey(key, "Stream.updateService")
+  checkFunction(f, "Stream.updateService")
+  return fromChannel(Channel.updateContext(stream.channel, function(context)
+    return Context.add(context, key, f(Context.get(context, key)))
+  end))
+end
+
+--- Makes a span when the stream is built. It is the parent span of the build
+--- and of every pull, and ends with the exit of the stream's own scope
+--- (Stream.ts 18935).
+---@param stream leffect.Stream
+---@param name string
+---@param options leffect.SpanOptions?
+---@return leffect.Stream
+function Stream.withSpan(stream, name, options)
+  checkStream(stream, "Stream.withSpan")
+  if type(name) ~= "string" then
+    error("Stream.withSpan: the name must be a string, got " .. type(name), 2)
+  end
+  checkOptions(options, "Stream.withSpan")
+  local channel = stream.channel
+  local makeSpan = Effect.makeSpanScoped(name, options)
+  return fromChannel(Channel.fromTransformBracket(function(upstream, scope, forked)
+    return flatMap(Scope.provide(makeSpan, forked), function(span)
+      return Channel.provideService(channel, Tracer.ParentSpan, span).transform(upstream, scope)
+    end)
+  end))
+end
+
 -- Methods ---------------------------------------------------------------------
 
 for _, name in ipairs({
@@ -2416,6 +2838,31 @@ for _, name in ipairs({
   "catchAll",
   "mapError",
   "tapError",
+  "flatten",
+  "flattenArray",
+  "flattenIterable",
+  "prepend",
+  "onStart",
+  "onFirst",
+  "onEnd",
+  "catchIf",
+  "catchTag",
+  "catchTags",
+  "catchDefect",
+  "orElseIfEmpty",
+  "orElseSucceed",
+  "ignore",
+  "ignoreCause",
+  "orDie",
+  "tapCause",
+  "retry",
+  "provide",
+  "provideContext",
+  "provideService",
+  "provideServiceEffect",
+  "updateContext",
+  "updateService",
+  "withSpan",
 }) do
   methods[name] = Stream[name]
 end
