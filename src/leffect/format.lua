@@ -258,4 +258,10 @@ local function json(value, space)
   return jsonValue(value, {}, gap, "") or "null"
 end
 
-return { format = formatAny, json = json, number = formatNumber, string = formatString }
+return {
+  format = formatAny,
+  json = json,
+  keyLess = keyLess,
+  number = formatNumber,
+  string = formatString,
+}

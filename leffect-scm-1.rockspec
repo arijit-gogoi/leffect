@@ -20,7 +20,8 @@ Deferred, Latch, Semaphore, Queue and PubSub. Structural equality and hashing
 with Equal and Hash. Clock and Random services, with seeded random numbers.
 Duration and Schedule, with repeat and retry. Option and Result as data.
 Logging with levels, annotations, spans, loggers and formats. Tracing with
-spans, a native tracer, and log events on the current span.
+spans, a native tracer, and log events on the current span. Schema: decoding,
+encoding and checks of Lua values, with transformations and issue messages.
 Targets LuaJIT 2.1 and Lua 5.4.
 ]],
   homepage = "https://github.com/arijit-gogoi/leffect",
@@ -75,6 +76,12 @@ build = {
     ["leffect.schedule"] = "src/leffect/schedule.lua",
     ["leffect.scheduler.luv"] = "src/leffect/scheduler/luv.lua",
     ["leffect.scheduler.test"] = "src/leffect/scheduler/test.lua",
+    ["leffect.schema"] = "src/leffect/schema.lua",
+    ["leffect.schemaast"] = "src/leffect/schemaast.lua",
+    ["leffect.schemagetter"] = "src/leffect/schemagetter.lua",
+    ["leffect.schemaissue"] = "src/leffect/schemaissue.lua",
+    ["leffect.schemaparser"] = "src/leffect/schemaparser.lua",
+    ["leffect.schematransformation"] = "src/leffect/schematransformation.lua",
     ["leffect.scope"] = "src/leffect/scope.lua",
     ["leffect.semaphore"] = "src/leffect/semaphore.lua",
     ["leffect.synchronizedref"] = "src/leffect/synchronizedref.lua",

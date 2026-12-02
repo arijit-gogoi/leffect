@@ -46,7 +46,8 @@ src/leffect/
   init.lua          -- public entry: Cause, Clock, Console, Context, Deferred,
                     -- Duration, Effect, Equal, Exit, Fiber, Hash, Latch, Layer,
                     -- LogLevel, Logger, Option, PubSub, Queue, Random, Ref,
-                    -- References, Result, Schedule, Scope, Semaphore,
+                    -- References, Result, Schedule, Schema, SchemaGetter,
+                    -- SchemaIssue, SchemaTransformation, Scope, Semaphore,
                     -- SynchronizedRef, Tracer, run
   core.lua          -- effect representation: shared metatable, op names, primitives
   effect.lua        -- public API: constructors, combinators, runners
@@ -72,6 +73,11 @@ src/leffect/
   references.lua    -- References: the log and tracer keys
   console.lua       -- Console: where loggers write
   tracer.lua        -- Tracer: spans, the native tracer, the tracing keys
+  schema.lua        -- Schema: schemas, checks, runners, SchemaError
+  schemaissue.lua   -- SchemaIssue: issues and the default formatter
+  schemagetter.lua, schematransformation.lua -- getters and transformations
+  schemaast.lua     -- internal: nodes, flip, toType, union candidates
+  schemaparser.lua  -- internal: the parser, and runners that fail with issues
   scheduler/test.lua
   scheduler/luv.lua -- luv adapter; luv is optional
 spec/               -- busted specs
