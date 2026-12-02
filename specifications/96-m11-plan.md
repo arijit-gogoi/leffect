@@ -134,7 +134,10 @@ checks on the targets of §96, and the rock smoke test.
 The user asked: "Design M11 Schema (unless it depends on one of the
 remaining Later?)". These choices were made here. On 2026-12-02 the user
 approved them, keeping the whole scope: "1. do all 2 & 3. approve Build".
-Item 1 is decision 140; item 2 is decisions 144, 145 and 151.
+Item 1 is decision 140; item 2 is decisions 144, 145 and 151. After the
+build, the same day, the user accepted the change to decision 149 and
+kept what the build added (§14, §91.2–§91.4, §92.1, §92.3): "1. ok.
+2. keep."
 
 139. **Schema needs no Later module** (§88.1). Its six v4 modules use
     nothing from Stream, STM or the platform modules. Only the leaf
@@ -199,7 +202,8 @@ Item 1 is decision 140; item 2 is decisions 144, 145 and 151.
     follows the grammar of JavaScript's `Number(s)`, with `%s` for
     whitespace; `SchemaGetter.String()` prints numbers as `leffect.format`
     does. The build replaced "`tonumber` plus JavaScript's rules":
-    `tonumber` reads different numbers on the two runtimes.
+    `tonumber` reads different numbers on the two runtimes. The user
+    accepted the change.
 150. **One parser, and Exits when synchronous** (§89.2). Leffect ports
     v4's interpreter, not its compiler registry or its JIT and AOT
     compilers. A parser returns an Exit unless an effect is needed, as
