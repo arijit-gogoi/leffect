@@ -411,7 +411,8 @@ function Cause.hasInterrupts(cause)
 end
 
 --- If the cause has both Fail and Die reasons, returns a cause where each Fail
---- became a Die holding its error, in place (4.1.5's `causeElectDefects`).
+--- became a Die holding its error, in place (4.1.5's `causeElectDefects`). A
+--- Fail whose error is a Done stays as it is, so that pulls still end.
 --- Otherwise returns the cause itself.
 ---@param cause leffect.Cause
 ---@return leffect.Cause
@@ -433,7 +434,7 @@ function Cause.electDefects(cause)
   local elected = {}
   for i = 1, n do
     local reason = reasons[i]
-    if reason._tag == "Fail" then
+    if reason._tag == "Fail" and not Cause.isDone(reason.error) then
       elected[i] = { _tag = "Die", defect = reason.error }
     else
       elected[i] = reason

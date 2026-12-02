@@ -69,8 +69,9 @@ empty stream: the output ends when a pull times out. Record: elements at
 | `Stream.haltWhen(stream, effect)` | Forks `effect` when the stream is built, and looks at its exit only when a pull starts: a success ends the output, a failure fails it. A pull in flight finishes. The fiber is interrupted when the output ends (Stream.ts 17586). |
 
 v4's `haltWhen` forks with `startImmediately`. In Leffect the fiber starts
-on the next tick, so an effect that succeeds at once is seen from the
-second pull on, not the first (decision 163).
+on the next tick, so an effect that succeeds at once is seen only by the
+pulls that start after the pulling fiber has first waited, not by the
+first pull (decision 163).
 
 ### 105.5 Rate limits
 

@@ -11,11 +11,14 @@ local Cause = require("leffect.cause")
 local Context = require("leffect.context")
 local Effect = require("leffect.effect")
 local EffectExtra = require("leffect.effectextra")
+local Fiber = require("leffect.fiber")
+local Latch = require("leffect.latch")
 local Option = require("leffect.option")
 local Pull = require("leffect.pull")
 local Queue = require("leffect.queue")
 local Scope = require("leffect.scope")
 local Semaphore = require("leffect.semaphore")
+local Waitlist = require("leffect.waitlist")
 local core = require("leffect.core")
 
 local getmetatable, setmetatable, type = getmetatable, setmetatable, type
@@ -774,6 +777,522 @@ function Channel.retry(channel, schedule)
       )
     end)
   end)
+end
+
+-- Concurrency (specifications/103-combining.md §104) -------------------------
+
+-- The most permits v4 uses for "unbounded": Number.MAX_SAFE_INTEGER.
+local MAX_SAFE = 2 ^ 53 - 1
+
+--- Whether `concurrency` means one at a time (Channel.ts 2309).
+---@param concurrency any
+---@return boolean
+function Channel.isSequential(concurrency)
+  return concurrency == nil or (concurrency ~= "unbounded" and concurrency <= 1)
+end
+
+---@param concurrency number|"unbounded"
+---@return number
+local function concurrencyN(concurrency)
+  if concurrency == "unbounded" then
+    return MAX_SAFE
+  end
+  ---@cast concurrency number
+  return concurrency
+end
+
+--- The failures of `a` and `b`, combined, or nil (v4's `Exit.asVoidAll`).
+---@param a leffect.Exit
+---@param b leffect.Exit
+---@return leffect.Cause?
+local function failures(a, b)
+  local cause
+  if a._op == core.OP_FAILURE then
+    cause = a.cause
+  end
+  if b._op == core.OP_FAILURE then
+    if cause then
+      local reasons = {}
+      local out = cause.reasons
+      for i = 1, #out do
+        reasons[#reasons + 1] = out[i]
+      end
+      out = b.cause.reasons
+      for i = 1, #out do
+        reasons[#reasons + 1] = out[i]
+      end
+      cause = Cause.fromReasons(reasons)
+    else
+      cause = b.cause
+    end
+  end
+  return cause
+end
+
+--- Runs `f(element, i)` for each element on fibers of their own, at most
+--- `concurrency` at once, and emits the values (Channel.ts 2465). Ordered by
+--- default; with `unordered`, as they finish.
+---@param channel leffect.Channel
+---@param f fun(element: any, i: integer): leffect.Effect
+---@param concurrency number|"unbounded"
+---@param unordered boolean?
+---@return leffect.Channel
+function Channel.mapEffectConcurrent(channel, f, concurrency, unordered)
+  local n = concurrencyN(concurrency)
+  return Channel.fromTransformBracket(function(upstream, scope, forked)
+    return flatMap(channel.transform(upstream, scope), function(pull)
+      local i = 0
+      return flatMap(Queue.bounded(0), function(queue)
+        return flatMap(Scope.addFinalizer(forked, Queue.shutdown(queue)), function()
+          local function run(effect)
+            return Effect.forkIn(effect, forked)
+          end
+          local producer
+          if unordered then
+            local semaphore = Semaphore.makeUnsafe(n)
+            local release = Semaphore.release(semaphore, 1)
+            local function handle(effect)
+              return EffectExtra.matchCauseEffect(effect, function(value)
+                return flatMap(Queue.offer(queue, value), function()
+                  return release
+                end)
+              end, function(cause)
+                return flatMap(Queue.failCause(queue, cause), function()
+                  return release
+                end)
+              end)
+            end
+            local step = flatMap(Semaphore.take(semaphore, 1), function()
+              return flatMap(pull, function(value)
+                i = i + 1
+                local index = i
+                return core.asVoid(run(handle(suspend(function()
+                  return f(value, index)
+                end))))
+              end)
+            end)
+            producer = core.catchCause(EffectExtra.forever(step, true), function(cause)
+              return Semaphore.withPermits(semaphore, n - 1, Queue.failCause(queue, cause))
+            end)
+          else
+            local effects
+            local errorCause
+            local function onExit(exit)
+              if exit._op == core.OP_FAILURE then
+                errorCause = exit.cause
+                Queue.failCauseUnsafe(queue, exit.cause)
+              end
+            end
+            local function consumer()
+              return core.catchCause(
+                EffectExtra.forever(
+                  flatMap(EffectExtra.flatten(Queue.take(effects)), function(value)
+                    return Queue.offer(queue, value)
+                  end),
+                  true
+                ),
+                function(cause)
+                  return Queue.failCause(queue, cause)
+                end
+              )
+            end
+            local step = flatMap(pull, function(value)
+              if errorCause then
+                return exitFailCause(errorCause)
+              end
+              i = i + 1
+              local index = i
+              return flatMap(
+                run(suspend(function()
+                  return f(value, index)
+                end)),
+                function(fiber)
+                  fiber:addObserver(onExit)
+                  return Queue.offer(effects, fiber:join())
+                end
+              )
+            end)
+            local loop = core.catchCause(EffectExtra.forever(step, true), function(cause)
+              return flatMap(Queue.offer(effects, exitFailCause(cause)), function()
+                return Queue.failCause(effects, cause)
+              end)
+            end)
+            producer = flatMap(Queue.bounded(n - 2), function(made)
+              effects = made
+              return flatMap(Scope.addFinalizer(forked, Queue.shutdown(effects)), function()
+                return flatMap(Effect.forkIn(consumer(), forked), function()
+                  return loop
+                end)
+              end)
+            end)
+          end
+          return map(Effect.forkIn(producer, forked), function()
+            return Queue.take(queue)
+          end)
+        end)
+      end)
+    end)
+  end)
+end
+
+--- Waits for a permit of `semaphore`, or for `pullFiber` to fail, whichever
+--- comes first (v4's `raceFirst` in mergeAll's slot wait). The permit is
+--- taken on a child fiber, which is interrupted, without waiting, if the
+--- pull fails first.
+---@param semaphore leffect.Semaphore
+---@param pullFiber leffect.Fiber
+---@return leffect.Effect
+local function permitOrFailure(semaphore, pullFiber)
+  return core.withFiber(function(parent)
+    return core.async(function(resume)
+      local taker = Fiber.forkUnsafe(parent, Semaphore.take(semaphore, 1), false, false)
+      local settled = false
+      local removeTaker, removePull
+      removeTaker = taker:addObserver(function(exit)
+        if settled then
+          return
+        end
+        settled = true
+        if removePull then
+          removePull()
+        end
+        resume(exit)
+      end)
+      removePull = pullFiber:addObserver(function(exit)
+        if settled or exit._op == core.OP_SUCCESS then
+          return
+        end
+        settled = true
+        removeTaker()
+        taker:interruptUnsafe(parent.id)
+        resume(exit)
+      end)
+      return function()
+        settled = true
+        removeTaker()
+        removePull()
+        taker:interruptUnsafe(parent.id)
+      end
+    end)
+  end)
+end
+
+--- Runs the channels that `channels` emits at once, at most `concurrency`,
+--- and emits their elements through a queue of `bufferSize` (Channel.ts
+--- 8538). With `switch`, a new channel interrupts the oldest one when all
+--- slots are busy.
+---@param channels leffect.Channel
+---@param options { concurrency: number|"unbounded", bufferSize: integer?, switch: boolean? }
+---@return leffect.Channel
+function Channel.mergeAll(channels, options)
+  local bufferSize = options.bufferSize or 16
+  local n = concurrencyN(options.concurrency)
+  if n < 1 then
+    n = 1
+  end
+  local switch = options.switch
+  return Channel.fromTransformBracket(function(upstream, scope, forked)
+    local semaphore
+    if not switch then
+      semaphore = Semaphore.makeUnsafe(n)
+    end
+    local doneLatch = Latch.makeUnsafe(true)
+    local workers = Waitlist.new()
+    return flatMap(Queue.bounded(bufferSize), function(queue)
+      return flatMap(Scope.addFinalizer(forked, Queue.shutdown(queue)), function()
+        return flatMap(channels.transform(upstream, scope), function(pull)
+          -- A worker's node leaves the line once: when it ends, or when a new
+          -- channel replaces it.
+          local function leave(node)
+            if not node.live then
+              return false
+            end
+            node.live = false
+            Waitlist.remove(workers, node)
+            return true
+          end
+          local function openIfEmpty()
+            if workers.size == 0 then
+              return Latch.open(doneLatch)
+            end
+            return exitVoid
+          end
+
+          local function worker(childPull, childScope, node)
+            local step = flatMap(childPull, function(value)
+              return flatMap(core.yieldNow, function()
+                return Queue.offer(queue, value)
+              end)
+            end)
+            return onError(EffectExtra.forever(step, true), function(cause)
+              local exit = doneExitFromCause(cause)
+              return flatMap(core.exit(Scope.close(childScope, exit)), function(closeExit)
+                if not node.live then
+                  return exitVoid
+                end
+                local failure = failures(exit, closeExit)
+                ---@type leffect.Effect
+                local publish = exitVoid
+                if failure then
+                  publish = Queue.failCause(queue, failure)
+                end
+                return flatMap(publish, function()
+                  leave(node)
+                  ---@type leffect.Effect
+                  local release = exitVoid
+                  if semaphore then
+                    release = Semaphore.release(semaphore, 1)
+                  end
+                  return flatMap(release, openIfEmpty)
+                end)
+              end)
+            end)
+          end
+
+          -- Switch mode: interrupts the oldest workers until a slot is free.
+          local function evict()
+            return suspend(function()
+              if workers.size < n then
+                return exitVoid
+              end
+              local node = workers.head
+              ---@cast node -nil
+              leave(node)
+              return flatMap(openIfEmpty(), function()
+                return flatMap(node.fiber:interrupt(), function()
+                  local close = Scope.close(node.scope, exitFailCause(Cause.interrupt()))
+                  return flatMap(EffectExtra.ignoreCause(close), evict)
+                end)
+              end)
+            end)
+          end
+
+          local loop
+          loop = core.withFiber(function(mainFiber)
+            local nextChannel = pull
+            ---@type leffect.Effect
+            local slot = exitVoid
+            if semaphore then
+              if workers.size < n then
+                slot = Semaphore.take(semaphore, 1)
+              else
+                local pullFiber = Fiber.forkUnsafe(mainFiber, pull, false, false)
+                slot = permitOrFailure(semaphore, pullFiber)
+                nextChannel = pullFiber:join()
+              end
+            end
+            return flatMap(slot, function()
+              return flatMap(nextChannel, function(channel)
+                local childScope = Scope.forkUnsafe(forked)
+                return flatMap(channel.transform(upstream, childScope), function(childPull)
+                  ---@type leffect.Effect
+                  local afterEvict = exitVoid
+                  if switch then
+                    afterEvict = evict()
+                  end
+                  return flatMap(afterEvict, function()
+                    local node = { live = true, scope = childScope }
+                    node.fiber =
+                      Fiber.forkUnsafe(mainFiber, worker(childPull, childScope, node), false, false)
+                    Latch.closeUnsafe(doneLatch)
+                    Waitlist.push(workers, node)
+                    return loop
+                  end)
+                end)
+              end)
+            end)
+          end)
+
+          local main = core.catchCause(loop, function(cause)
+            if Pull.filterDone(cause)._tag == "Success" then
+              return Latch.whenOpen(doneLatch, Queue.failCause(queue, cause))
+            end
+            return Queue.failCause(queue, cause)
+          end)
+          return map(Effect.forkIn(main, forked), function()
+            return Queue.take(queue)
+          end)
+        end)
+      end)
+    end)
+  end)
+end
+
+--- Runs `left` and `right` at once and emits their elements as they arrive
+--- (Channel.ts 8816). `haltStrategy`: "both" (default), "left", "right" or
+--- "either" decides which end ends the output; a failure fails it at once.
+---@param left leffect.Channel
+---@param right leffect.Channel
+---@param haltStrategy ("both"|"left"|"right"|"either")?
+---@return leffect.Channel
+function Channel.merge(left, right, haltStrategy)
+  local strategy = haltStrategy or "both"
+  return Channel.fromTransformBracket(function(upstream, _, forked)
+    return flatMap(Queue.bounded(0), function(queue)
+      local done = 0
+      local function onSideExit(side, cause)
+        done = done + 1
+        if not Pull.isDoneCause(cause) then
+          return Queue.failCause(queue, cause)
+        elseif strategy == "both" then
+          if done == 2 then
+            return Queue.failCause(queue, cause)
+          end
+          return exitVoid
+        elseif strategy == "left" or strategy == "right" then
+          if side == strategy then
+            return Queue.failCause(queue, cause)
+          end
+          return exitVoid
+        end
+        return Queue.failCause(queue, cause)
+      end
+      local function runSide(side, channel)
+        local sideScope = Scope.forkUnsafe(forked)
+        local run = flatMap(channel.transform(upstream, sideScope), function(pull)
+          return EffectExtra.forever(flatMap(pull, function(value)
+            return Queue.offer(queue, value)
+          end))
+        end)
+        local side_ = onError(run, function(cause)
+          local closed = core.onExit(doneExitFromCause(cause), function(exit)
+            return Scope.close(sideScope, exit)
+          end)
+          return EffectExtra.matchCauseEffect(closed, function()
+            return onSideExit(side, cause)
+          end, function(closeCause)
+            return onSideExit(side, closeCause)
+          end)
+        end)
+        return Effect.forkIn(side_, forked)
+      end
+      return flatMap(Scope.addFinalizer(forked, Queue.shutdown(queue)), function()
+        return flatMap(runSide("left", left), function()
+          return map(runSide("right", right), function()
+            return Queue.take(queue)
+          end)
+        end)
+      end)
+    end)
+  end)
+end
+
+---@param capacity number|"unbounded"
+---@param strategy string?
+---@return leffect.Effect An effect of a queue.
+local function bufferQueue(capacity, strategy)
+  if capacity == "unbounded" then
+    return Queue.unbounded()
+  end
+  ---@cast capacity number
+  return Queue.make({ capacity = capacity, strategy = strategy })
+end
+
+--- Runs the channel ahead of its consumer on a fiber, into a queue of its
+--- elements (Channel.ts 9738).
+---@param channel leffect.Channel
+---@param capacity number|"unbounded"
+---@param strategy string?
+---@return leffect.Channel
+function Channel.buffer(channel, capacity, strategy)
+  return fromTransform(function(upstream, scope)
+    return flatMap(channel.transform(upstream, scope), function(pull)
+      return flatMap(bufferQueue(capacity, strategy), function(queue)
+        return flatMap(Scope.addFinalizer(scope, Queue.shutdown(queue)), function()
+          local producer = onError(
+            EffectExtra.forever(
+              flatMap(pull, function(value)
+                return Queue.offer(queue, value)
+              end),
+              true
+            ),
+            function(cause)
+              return Queue.failCause(queue, cause)
+            end
+          )
+          return map(Effect.forkIn(producer, scope), function()
+            return Queue.take(queue)
+          end)
+        end)
+      end)
+    end)
+  end)
+end
+
+--- `buffer` for a channel of chunks, whose queue counts elements: each pull
+--- takes everything queued (Channel.ts 9857).
+---@param channel leffect.Channel
+---@param capacity number|"unbounded"
+---@param strategy string?
+---@return leffect.Channel
+function Channel.bufferArray(channel, capacity, strategy)
+  return fromTransform(function(upstream, scope)
+    return flatMap(channel.transform(upstream, scope), function(pull)
+      return flatMap(bufferQueue(capacity, strategy), function(queue)
+        return flatMap(Scope.addFinalizer(scope, Queue.shutdown(queue)), function()
+          local producer = onError(
+            EffectExtra.forever(
+              flatMap(pull, function(chunk)
+                return Queue.offerAll(queue, chunk)
+              end),
+              true
+            ),
+            function(cause)
+              return Queue.failCause(queue, cause)
+            end
+          )
+          return map(Effect.forkIn(producer, scope), function()
+            return Queue.takeAll(queue)
+          end)
+        end)
+      end)
+    end)
+  end)
+end
+
+--- Runs the channel again each time it ends (Channel.ts 3975).
+---@param channel leffect.Channel
+---@return leffect.Channel
+function Channel.forever(channel)
+  return Channel.repeatLoop(channel, function(exit)
+    if exit._op == core.OP_FAILURE then
+      return exit
+    end
+    return exitVoid
+  end)
+end
+
+--- Runs the channel, then again after each delay of `schedule`, whose input
+--- is the run's end value (Channel.ts 3887).
+---@param channel leffect.Channel
+---@param schedule leffect.Schedule
+---@return leffect.Channel
+function Channel.repeat_(channel, schedule)
+  Schedule = Schedule or require("leffect.schedule")
+  local CurrentMetadata = Schedule.CurrentMetadata
+  return Channel.unwrap(map(Schedule.toStepWithMetadata(schedule), function(step)
+    local meta = CurrentMetadata.defaultValue()
+    local withMeta = Channel.provideServiceEffect(
+      channel,
+      CurrentMetadata,
+      core.sync(function()
+        return meta
+      end)
+    )
+    return Channel.repeatLoop(withMeta, function(exit)
+      if exit._op == core.OP_FAILURE then
+        return exit
+      end
+      return catchDone(
+        map(step(exit.value), function(m)
+          meta = m
+        end),
+        function()
+          return Cause.done(exit.value)
+        end
+      )
+    end)
+  end))
 end
 
 -- Callbacks -------------------------------------------------------------------

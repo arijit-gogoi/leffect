@@ -34,7 +34,9 @@ flat list.
   `causeFromReasons` (used by `raceAll`).
 - `Cause.electDefects(c)` is 4.1.5's `causeElectDefects`:
   - If `c` has both Fail and Die reasons, each Fail becomes a Die in place.
-    The new Die's `defect` is the error, and it has no `trace`.
+    The new Die's `defect` is the error, and it has no `trace`. A Fail
+    whose error is a `Cause.Done` (§37.1) stays typed, so that a pull still
+    ends (the M12 build found the carve-out in 4.1.5's code).
   - Otherwise `c` comes back unchanged.
   - It applies when a finalizer's or a canceler's cause is combined into a
     failure (§7.5), to `raceAll`'s all-failed cause (§8.1), and in M2 to
