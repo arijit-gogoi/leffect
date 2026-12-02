@@ -89,9 +89,10 @@ logging can reuse it (decision 103):
 - strings print in double quotes, with JSON escapes;
 - a table whose metatable has `__tostring` prints with it, so Durations,
   Options and Results nest;
-- a plain table with keys `1..n` and nothing else prints as `[a,b]`; any other
-  plain table prints as `{"k":v}` in sorted key order, with non-string keys
-  printed as `[k]`;
+- a plain table with keys `1..n` and nothing else prints as `[a,b]`, and so
+  does one that also has a field `n` equal to that count, as `table.pack` and
+  `Option.all` make; any other plain table prints as `{"k":v}`, string keys
+  first in sorted order, then other keys printed as `[k]`;
 - a table already being printed prints as `[Circular]`; functions, threads
   and userdata print as `[function]`, `[thread]` and `[userdata]`.
 

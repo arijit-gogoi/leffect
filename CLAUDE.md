@@ -44,9 +44,9 @@ services/layers. Effect TS's behavior is the reference: when in doubt, match it.
 ```
 src/leffect/
   init.lua          -- public entry: Cause, Clock, Context, Deferred, Duration,
-                    -- Effect, Equal, Exit, Fiber, Hash, Latch, Layer, PubSub,
-                    -- Queue, Random, Ref, Schedule, Scope, Semaphore,
-                    -- SynchronizedRef, run
+                    -- Effect, Equal, Exit, Fiber, Hash, Latch, Layer, Option,
+                    -- PubSub, Queue, Random, Ref, Result, Schedule, Scope,
+                    -- Semaphore, SynchronizedRef, run
   core.lua          -- effect representation: shared metatable, op names, primitives
   effect.lua        -- public API: constructors, combinators, runners
   exit.lua
@@ -64,6 +64,8 @@ src/leffect/
   clock.lua, random.lua -- the Clock and Random services
   duration.lua      -- Duration: spans of time, decoded from any duration input
   schedule.lua      -- Schedule, and repeat_, retry and schedule for Effect
+  option.lua, result.lua -- Option and Result: data, not effects
+  format.lua        -- internal: the text of values inside an Option or Result
   scheduler/test.lua
   scheduler/luv.lua -- luv adapter; luv is optional
 spec/               -- busted specs

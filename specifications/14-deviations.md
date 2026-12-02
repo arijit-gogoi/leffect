@@ -22,12 +22,12 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Indexes (M2) | `f(a, i)` with `i` from 0 | `i` from 1 | Lua convention. |
 | Result lists (M2) | Arrays | Lists with a field `n`, like `table.pack` | Results can be nil, and `#` can't count past a hole. |
 | `all` input (M2) | An iterable or a record, told apart by type; a record runs in insertion order | Told apart by keys; a record runs in sorted key order (§22.3) | A Lua table is both. `pairs` order is unspecified, and differs between runtimes. |
-| `all` options (M2; M8 design) | `mode`, `"default"` or `"result"` | M2: no `mode`. M8: both modes, as in v4 | M8 adds Result (§69.1). |
+| `all` options (M2; M8) | `mode`, `"default"` or `"result"` | M2: no `mode`. M8: both modes, as in v4 | M8 adds Result (§69.1). |
 | Concurrent `forEach` items that are Exits (M2) | Handled inline: a success costs no fork and no tick, and a failure stops the run before `f` is called on any later item | Every item gets a worker. With `concurrency = 3` and `f(1)` returning `Effect.fail(x)`, `f(2)` and `f(3)` are still called; their workers are interrupted before they start | One launch path, as §22.2 describes. The inline path is an optimization to add later (§15). |
 | Scheduler and op budget (M3) | References in the fiber's context (`Scheduler.Scheduler`, `MaxOpsBeforeYield`), which `provideService` can change | The scheduler stays on the fiber, and the op budget on the scheduler, as in M1 | A program runs on one host loop. A fiber that switched schedulers could wake on a loop that isn't running (§28.1). |
 | Default scheduler (M3) | Without a `scheduler` option, `runFork` uses a `MixedScheduler` on `setImmediate` | `scheduler` is required | Lua has no built-in event loop to fall back on (§28.1). |
 | `RunOptions.signal` (M3) | An AbortSignal interrupts the fiber | No such option | Lua has no AbortSignal. `runCallback`'s interruptor does the job (§28.1). |
-| Option accessors (M3; M8 design) | `Effect.serviceOption`, `Context.getOption` | M3: not provided. M8: provided, as in v4 | M8 adds Option (§69.2). |
+| Option accessors (M3; M8) | `Effect.serviceOption`, `Context.getOption` | M3: not provided. M8: provided, as in v4 | M8 adds Option (§69.2). |
 | nil services (M3) | A service may be `undefined` | Providing nil raises, or dies inside an effect | A Lua table can't hold nil, and nil must keep meaning "absent" (§26.1). |
 | `Context.Service`'s class form (M3) | `Context.Service<Self, Shape>()(id, { make })` | Only `Context.Service(id)` | The class form is TypeScript syntax (§26.2). |
 | `Effect.scope` without a scope (M3) | `Effect.scope` is the Scope key, so it dies with "Service not found: effect/Scope" | `Effect.scope` keeps M2's message; `Scope.Scope` gives the generic one | M2's message names the fix (§26.4). |
@@ -41,7 +41,7 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Accepted offers (M4) | A waiting offer or publish whose message gets in resumes inline | It resumes on the next tick. If it is interrupted meanwhile, its message stays in, and the offer ends with the interrupt | Follows from the first row. No message is lost or duplicated (§33.2). |
 | PubSub takers (M4) | A waiting subscriber gets its message through a Deferred | It takes the message when its wakeup runs. One exception: if the subscription closes after the wake, the closing step hands the taker its messages, as v4's Deferred would hold them | With a scheduled resume, an interrupt in the wake tick would lose a message that was handed over (§38.2). |
 | PubSub buffers (M4) | Four buffers, one of which indexes with `&`. `make` accepts a custom buffer and strategy | One table, indexed by publish number. Buffers and strategies stay internal | The common subset has no bitwise operators, and one table behaves the same (§38.5). |
-| Option functions (M4; M8 design) | `Queue.poll`, `Deferred.poll`, Ref's `*Some` functions, `withPermitsIfAvailable`, `PubSub.remainingUnsafe` | M4: not provided. M8: provided, as in v4. `Queue.takeUnsafe` still returns an Exit or nil | M8 adds Option (§69.3). |
+| Option functions (M4; M8) | `Queue.poll`, `Deferred.poll`, Ref's `*Some` functions, `withPermitsIfAvailable`, `PubSub.remainingUnsafe` | M4: not provided. M8: provided, as in v4. `Queue.takeUnsafe` still returns an Exit or nil | M8 adds Option (§69.3). |
 | `Ref.modify` (M4) | `f` returns a tuple `[b, a]` | `f` returns two values, and fewer than two is a defect | Lua has multiple return values. The check keeps a forgotten second value from setting the Ref to nil (§34). |
 | `SynchronizedRef.modifyEffect` (M4) | The effect succeeds with a tuple | The effect succeeds with a pair `{ result, newValue }` | An effect succeeds with one value (§34.1). |
 | Data-last forms (M4) | `semaphore.withPermits(n)(effect)` | `sem:withPermits(n, effect)` | Leffect has no `pipe`, and its functions take the effect directly (§33.5). |
@@ -58,19 +58,19 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | `TestClock` (M6) | `TestClock` in `effect/testing` | Not provided | The test scheduler's virtual clock plays its role (decision 84, §51.2). |
 | `Effect.timed` (M6; M7) | Succeeds with a tuple `[Duration, A]` | M6: a pair `{ ms, value }`. M7: a pair `{ Duration, value }` | An effect succeeds with one value (decisions 81 and 90, §59). |
 | Duration inputs (M7) | A table of the wrong kind, such as an effect, decodes as an empty object: `zero` | It raises | §14's argument checks (decision 88, §58.2). |
-| Duration's API (M7; M8 design) | `fromInput`, `toNanos`, `divide`, `fromIso` and `formatIso` return an `Option`; `ReducerSum`, `CombinerMax`, `CombinerMin`, `toJSON` | M8 adds the five Option functions. The rest stay out | No Reducer or Combiner yet, and no JSON (decisions 96 and 108, §70.1). |
+| Duration's API (M7; M8) | `fromInput`, `toNanos`, `divide`, `fromIso` and `formatIso` return an `Option`; `ReducerSum`, `CombinerMax`, `CombinerMin`, `toJSON` | M8 adds the five Option functions. The rest stay out | No Reducer or Combiner yet, and no JSON (decisions 96 and 108, §70.1). |
 | Duration arguments (M7) | `sum`, `min`, `max`, `clamp`, `times` and the others take a `Duration`; only the conversions take `Duration.Input` | Every duration argument takes any `Duration.Input` | Shorthand such as `sum(d, "500 millis")`; a Duration decodes to itself, so v4 code behaves the same (decision 99, §58.3). |
 | Keyword names (M7) | `Effect.repeat`, `Schedule.while`, and the options `while` and `until` | `Effect.repeat_`, `Schedule.while_`, `while_` and `until_` | `repeat`, `while` and `until` are Lua keywords (decision 94, §62.1). |
 | Schedule steps (M7) | A step succeeds with a tuple `[Output, Duration]` | A step succeeds with a pair `{ output, duration }` | An effect succeeds with one value (§60.2). |
-| `repeatOrElse`'s metadata (M7; M8 design) | An `Option` | M7: the metadata, or nil before the first step. M8: an Option, as in v4 | Decision 105 (§70.2). |
-| Schedule's API (M7; M8 design) | `concatResult`, `cron`, `setInputType`, and a builder function for `repeat` and `retry` | M8 adds `concatResult`. The rest stay out | No Cron or DateTime yet; the rest exist for TypeScript (decision 96, §70.2). |
-| Option and Result as effects (M8 design) | Data, not effects; running one dies | The same | Listed because v3 ran them as effects (decision 100, §66.1). |
-| Null and undefined (M8 design) | `fromNullOr`, `fromUndefinedOr`, `fromNullishOr`; `getOrNull`, `getOrUndefined` | Each group is one function, on nil | Lua has one nil (decision 102, §66.3). |
-| `some(undefined)`'s text (M8 design) | `some(undefined)`, `failure(null)` | `some(nil)` | Lua's name for the value (§66.4). |
-| `Cause.findError`, `findDefect`, `findRecoverableError` (M8 design) | Return a Result | Return two values, `found, value` | Same facts, no allocation on the catch path; `findErrorOption` is added (decision 106, §69.2). |
-| Option and Result factories (M8 design) | `makeEquivalence`, `makeOrder`, `makeReducer`, `makeReducerFailFast`, `makeCombinerFailFast`, `toRefinement` | Not provided | No Order, Reducer or Combiner modules; `toRefinement` exists for TypeScript (decision 108). |
-| `all` on a record (M8 design) | `Option.all` and `Result.all` read a record in insertion order | Sorted key order | As `Effect.all` (§22.3, §67). |
-| ISO nanoseconds (M8 design) | `fromIso` and `formatIso` work in `bigint` nanoseconds | Floats, exact to 2^53 ns, about 104 days. `formatIso` splits a `Millis` value in whole milliseconds, so it stays exact there | Lua has no bigint (§70.1, §71). |
+| `repeatOrElse`'s metadata (M7; M8) | An `Option` | M7: the metadata, or nil before the first step. M8: an Option, as in v4 | Decision 105 (§70.2). |
+| Schedule's API (M7; M8) | `concatResult`, `cron`, `setInputType`, and a builder function for `repeat` and `retry` | M8 adds `concatResult`. The rest stay out | No Cron or DateTime yet; the rest exist for TypeScript (decision 96, §70.2). |
+| Option and Result as effects (M8) | Data, not effects; running one dies | The same | Listed because v3 ran them as effects (decision 100, §66.1). |
+| Null and undefined (M8) | `fromNullOr`, `fromUndefinedOr`, `fromNullishOr`; `getOrNull`, `getOrUndefined` | Each group is one function, on nil | Lua has one nil (decision 102, §66.3). |
+| `some(undefined)`'s text (M8) | `some(undefined)`, `failure(null)` | `some(nil)` | Lua's name for the value (§66.4). |
+| `Cause.findError`, `findDefect`, `findRecoverableError` (M8) | Return a Result | Return two values, `found, value` | Same facts, no allocation on the catch path; `findErrorOption` is added (decision 106, §69.2). |
+| Option and Result factories (M8) | `makeEquivalence`, `makeOrder`, `makeReducer`, `makeReducerFailFast`, `makeCombinerFailFast`, `toRefinement` | Not provided | No Order, Reducer or Combiner modules; `toRefinement` exists for TypeScript (decision 108). |
+| `all` on a record (M8) | `Option.all` and `Result.all` read a record in insertion order | Sorted key order | As `Effect.all` (§22.3, §67). |
+| ISO nanoseconds (M8) | `fromIso` and `formatIso` work in `bigint` nanoseconds | Floats, exact to 2^53 ns, about 104 days. `formatIso` splits a `Millis` value in whole milliseconds, so it stays exact there | Lua has no bigint (§70.1, §71). |
 | `Schedule.identity` (M7) | A function that returns the schedule | The schedule itself | The function exists for TypeScript's types (§61.1). |
 
 Everything else follows 4.1.5:
@@ -112,7 +112,7 @@ Everything else follows 4.1.5:
 - **Coroutine cleanup (M2):** whether to `coroutine.close` abandoned gen
   coroutines on 5.4. It isn't needed for correctness (no `<close>` variables in
   the common subset). Leave it out unless memory profiling says otherwise.
-- **Option and Result:** the M8 design (Part VIII) adds both, and every
+- **Option and Result:** the M8 (Part VIII) adds both, and every
   function that waited for them (§69, §70). `Effect.serviceOptional` was on
   this list, but 4.1.5 has no such export (decision 108).
 - **Context overlays (M3):** v4 adds a service by linking an overlay instead

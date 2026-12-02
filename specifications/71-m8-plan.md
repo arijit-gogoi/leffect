@@ -5,8 +5,10 @@ Part VIII (M8) of the [Leffect specifications](README.md).
 ## 71. Specs for M8
 
 Write these before the code, in new files `spec/option_spec.lua`,
-`spec/result_spec.lua` and `spec/format_spec.lua`, and in the existing spec
-files named below. One existing spec changes: `repeatOrElse`'s metadata in
+`spec/result_spec.lua`, `spec/format_spec.lua` and
+`spec/option_runtime_spec.lua` (§69's functions, from Effect to PubSub),
+and in `spec/duration_spec.lua`, `spec/schedule_spec.lua` and
+`spec/repeat_spec.lua`. One existing spec changes: `repeatOrElse`'s metadata in
 `spec/repeat_spec.lua` (§70.2). Every other existing spec stays unchanged.
 
 **Ground truth.** As in M7 (decision 97): run each case under Node against
@@ -102,8 +104,8 @@ this design disagree, v4 wins, and the design is corrected first.
 - Below the cut line, `fromIso` on Node's corpus of 32 strings and
   `formatIso` on its 14 Durations, `millis(9007199254740991)` included.
   Two rows differ from v4, because nanoseconds are floats (§14, §70.1):
-  - `fromIso("PT9007199254740993S")` gives `Nanos` 9.007199254740993e27 as
-    the nearest float, where v4's `bigint` is exact;
+  - `fromIso("PT9007199254740993S")` gives `Nanos` 9007199254740992e9, the
+    float nearest the product, where v4's `bigint` gives 9007199254740993e9;
   - `formatIso(sum(days(1e6), nanos(1)))` gives `P1000000D`: the sum,
     8.64e19 ns, already lost the nanosecond. v4 gives
     `P1000000DT0.000000001S`.
