@@ -68,6 +68,9 @@
 ---@field when fun(self: leffect.Effect, condition: leffect.Effect): leffect.Effect
 ---@field catchNoSuchElement fun(self: leffect.Effect): leffect.Effect
 ---@field timeoutOption fun(self: leffect.Effect, duration: leffect.Duration.Input): leffect.Effect
+---@field annotateLogs fun(self: leffect.Effect, key: string|table<string, any>, value: any?): leffect.Effect
+---@field withLogSpan fun(self: leffect.Effect, label: string): leffect.Effect
+---@field withLogger fun(self: leffect.Effect, logger: leffect.Logger): leffect.Effect
 ---@field retry fun(self: leffect.Effect, policy: leffect.Schedule|leffect.Schedule.Options): leffect.Effect
 ---@field retryOrElse fun(self: leffect.Effect, policy: leffect.Schedule, orElse: function): leffect.Effect
 ---@field schedule fun(self: leffect.Effect, policy: leffect.Schedule): leffect.Effect

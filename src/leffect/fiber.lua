@@ -31,6 +31,14 @@ local FiberMT = { __index = methods, __name = "leffect.Fiber" }
 
 local Fiber = {}
 
+--- The fiber's value for `key`: the context's, or a Reference's default.
+--- Raises for a missing Service, as `Context.get` does.
+---@param key leffect.Context.Key
+---@return any
+function methods:getRef(key)
+  return Context.get(self.context, key)
+end
+
 local lastId = 0
 
 -- The fiber whose loop is running, or nil (specifications/51-clock.md §51.4).

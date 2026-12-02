@@ -147,4 +147,87 @@ local function formatAny(value)
   return formatValue(value, {})
 end
 
-return { format = formatAny, number = formatNumber, string = formatString }
+-- JSON (specifications/76-loggers.md §77.3) ------------------------------------
+
+--- The length of `t` read as a list for JSON: a field `n` with every other
+--- key an integer in `1..n`, holes allowed; else the list rule above.
+local function jsonListLength(t)
+  local n = rawget(t, "n")
+  if type(n) == "number" and n >= 0 and n == floor(n) then
+    for k in pairs(t) do
+      if k ~= "n" and (type(k) ~= "number" or k < 1 or k > n or k ~= floor(k)) then
+        return listLength(t)
+      end
+    end
+    return n
+  end
+  return listLength(t)
+end
+
+local JSON_SKIP = { ["function"] = true, thread = true, userdata = true }
+
+local jsonValue
+
+--- The JSON text of `value`, or nil when JSON has no such value: a function,
+--- a thread, a userdata, or a table already being printed.
+jsonValue = function(value, seen)
+  local kind = type(value)
+  if kind == "nil" then
+    return "null"
+  elseif kind == "boolean" then
+    return value and "true" or "false"
+  elseif kind == "number" then
+    if value ~= value or value == huge or value == -huge then
+      return "null"
+    end
+    return formatNumber(value)
+  elseif kind == "string" then
+    return formatString(value)
+  elseif JSON_SKIP[kind] then
+    return nil
+  end
+  local mt = getmetatable(value)
+  if type(mt) == "table" and rawget(mt, "__tostring") ~= nil then
+    return formatString(tostring(value))
+  end
+  if seen[value] then
+    return nil
+  end
+  seen[value] = true
+  local out
+  local n = jsonListLength(value)
+  if n then
+    local parts = {}
+    for i = 1, n do
+      parts[i] = jsonValue(value[i], seen) or "null"
+    end
+    out = "[" .. concat(parts, ",") .. "]"
+  else
+    local keys = {}
+    for k in pairs(value) do
+      keys[#keys + 1] = k
+    end
+    sort(keys, keyLess)
+    local parts = {}
+    for _, k in ipairs(keys) do
+      local text = jsonValue(value[k], seen)
+      if text then
+        local key = type(k) == "string" and k or formatValue(k, {})
+        parts[#parts + 1] = formatString(key) .. ":" .. text
+      end
+    end
+    out = "{" .. concat(parts, ",") .. "}"
+  end
+  seen[value] = nil
+  return out
+end
+
+--- The JSON text of `value`, as `JSON.stringify` gives it; `null` where JSON
+--- has no such value.
+---@param value any
+---@return string
+local function json(value)
+  return jsonValue(value, {}) or "null"
+end
+
+return { format = formatAny, json = json, number = formatNumber, string = formatString }

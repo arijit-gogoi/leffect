@@ -31,9 +31,12 @@
 ---@field fiber table The fiber that didn't finish.
 
 local Equal = require("leffect.equal")
+local Format = require("leffect.format")
 local Hash = require("leffect.hash")
 
-local getmetatable, pcall, setmetatable = getmetatable, pcall, setmetatable
+local getmetatable, ipairs, pairs, pcall, rawget, setmetatable, tostring, type =
+  getmetatable, ipairs, pairs, pcall, rawget, setmetatable, tostring, type
+local concat = table.concat
 
 local equals = Equal.equals
 
@@ -609,6 +612,112 @@ end
 ---@return integer
 DoneMT.__hash = function(done)
   return Hash.combine(Hash.string("Done"), Hash.hash(done.value))
+end
+
+-- Text (specifications/76-loggers.md §77.1) -----------------------------------
+
+local function hasToString(value)
+  local mt = getmetatable(value)
+  return type(mt) == "table" and rawget(mt, "__tostring") ~= nil
+end
+
+--- The format text of a table, ignoring its `__tostring`.
+local function plainText(t)
+  local copy = {}
+  for k, v in pairs(t) do
+    copy[k] = v
+  end
+  return Format.format(copy)
+end
+
+--- Indents `text` as a nested cause: its first line after `[cause]: `, and
+--- every line after two spaces.
+local function nested(text)
+  local out = {}
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    out[#out + 1] = (#out == 0 and "  [cause]: " or "  ") .. line
+  end
+  return concat(out, "\n")
+end
+
+local block
+
+--- The block for one error value, as v4's `causePrettyError`.
+---@param value any
+---@param trace string?
+---@param seen table<table, true>
+---@return string
+block = function(value, trace, seen)
+  local name, message = "Error", nil
+  local kind = type(value)
+  if value == nil or value == false then
+    message = "Unknown error: " .. tostring(value)
+  elseif kind == "string" then
+    message = value
+  elseif kind == "table" then
+    seen[value] = true
+    local text, tag, own = value.message, value._tag, value.name
+    local printable = hasToString(value)
+    if type(own) == "string" then
+      name = own
+    elseif type(tag) == "string" and (type(text) == "string" or not printable) then
+      name = tag
+    end
+    if type(text) == "string" then
+      message = text
+    else
+      if printable then
+        local ok, result = pcall(tostring, value)
+        if ok and type(result) == "string" then
+          message = result
+        end
+      end
+      if message == nil then
+        message = plainText(value)
+      end
+    end
+  else
+    message = Format.format(value)
+  end
+  local out = name .. ": " .. message
+  if type(trace) == "string" then
+    out = out .. "\n" .. trace
+  end
+  if kind == "table" then
+    local inner = value.cause
+    if inner ~= nil and not (type(inner) == "table" and seen[inner]) then
+      out = out .. " {\n" .. nested(block(inner, nil, seen)) .. "\n}"
+    end
+  end
+  return out
+end
+
+--- The text of `cause`, as v4's `Cause.pretty`: one block per Fail and Die,
+--- in order, or one block for a cause of interrupts alone; `""` when empty.
+---@param cause leffect.Cause
+---@return string
+function Cause.pretty(cause)
+  local blocks, interrupts = {}, {}
+  for _, reason in ipairs(cause.reasons) do
+    if reason._tag == "Fail" then
+      blocks[#blocks + 1] = block(reason.error, nil, {})
+    elseif reason._tag == "Die" then
+      blocks[#blocks + 1] = block(reason.defect, reason.trace, {})
+    else
+      interrupts[#interrupts + 1] = reason
+    end
+  end
+  if #blocks == 0 and #interrupts > 0 then
+    local lines = { "InterruptCause: The fiber was interrupted by:" }
+    for _, reason in ipairs(interrupts) do
+      local id = reason.fiberId ~= nil and ("#" .. tostring(reason.fiberId)) or "unknown"
+      lines[#lines + 1] = "    at fiber (" .. id .. ")"
+    end
+    return "InterruptError: All fibers interrupted without error {\n"
+      .. nested(concat(lines, "\n"))
+      .. "\n}"
+  end
+  return concat(blocks, "\n")
 end
 
 return Cause

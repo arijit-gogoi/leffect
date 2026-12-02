@@ -55,3 +55,45 @@ describe("format", function()
     assert.are.equal("[userdata]", fmt.format(io.stdout))
   end)
 end)
+
+describe("format.json (specifications/76-loggers.md §77.3)", function()
+  local json = fmt.json
+
+  it("prints scalars as JSON.stringify does", function()
+    assert.are.equal("null", json(nil))
+    assert.are.equal("true", json(true))
+    assert.are.equal("false", json(false))
+    assert.are.equal("1.5", json(1.5))
+    assert.are.equal("null", json(0 / 0))
+    assert.are.equal("null", json(math.huge))
+    assert.are.equal("null", json(-math.huge))
+    assert.are.equal('"a\\"b\\\\\\n"', json('a"b\\\n'))
+  end)
+
+  it("prints a value with __tostring as its text", function()
+    assert.are.equal('"1000 millis"', json(Duration.seconds(1)))
+  end)
+
+  it("prints lists, with null for holes and values JSON lacks", function()
+    assert.are.equal('[1,"a",[2]]', json({ 1, "a", { 2 } }))
+    assert.are.equal("[1,null,3]", json({ 1, nil, 3, n = 3 }))
+    assert.are.equal("[null,null]", json({ print, 0 / 0, n = 2 }))
+    assert.are.equal("[]", json({}))
+    assert.are.equal("[]", json({ n = 0 }))
+  end)
+
+  it("prints records in sorted key order, dropping values JSON lacks", function()
+    assert.are.equal('{"a":1,"b":{"c":null}}', json({ b = { c = 0 / 0 }, a = 1 }))
+    assert.are.equal('{"a":1}', json({ a = 1, f = print }))
+    assert.are.equal('{"k":"v","1.5":true}', json({ k = "v", [1.5] = true }))
+  end)
+
+  it("drops a table already being printed", function()
+    local t = { a = 1 }
+    t.self = t
+    assert.are.equal('{"a":1}', json(t))
+    local list = { 1 }
+    list[2] = list
+    assert.are.equal("[1,null]", json(list))
+  end)
+end)

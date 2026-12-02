@@ -9,14 +9,17 @@ local Clock = require("leffect.clock")
 local Context = require("leffect.context")
 local Duration = require("leffect.duration")
 local Fiber = require("leffect.fiber")
+local LogLevel = require("leffect.loglevel")
+local Logger = require("leffect.logger")
 local Option = require("leffect.option")
+local References = require("leffect.references")
 local Result = require("leffect.result")
 local Scope = require("leffect.scope")
 local core = require("leffect.core")
 local runtime = require("leffect.runtime")
 
-local error, getmetatable, pairs, setmetatable, time, type, xpcall =
-  error, getmetatable, pairs, setmetatable, os.time, type, xpcall
+local error, getmetatable, ipairs, pairs, select, setmetatable, time, type, xpcall =
+  error, getmetatable, ipairs, pairs, select, setmetatable, os.time, type, xpcall
 
 local exitSucceed, exitFailCause = core.exitSucceed, core.exitFailCause
 local describe = runtime.describe
@@ -1628,6 +1631,220 @@ function Effect.runSyncWith(context)
   end
 end
 
+-- Logging (specifications/74-logging.md §74.3, §75) ----------------------------
+
+local ordinalOf = LogLevel.ordinalOf
+local ClockKey, LoggersKey = Clock.Clock, Logger.CurrentLoggers
+local MinimumKey, CurrentLevelKey = References.MinimumLogLevel, References.CurrentLogLevel
+local AnnotationsKey, SpansKey = References.CurrentLogAnnotations, References.CurrentLogSpans
+
+--- The log effect for `level` (nil: the current level) and the messages.
+--- Causes among the messages are taken out and combined.
+local function logAt(level, ...)
+  local message, count, cause = {}, 0, Cause.empty
+  for i = 1, select("#", ...) do
+    local value = select(i, ...)
+    if Cause.isCause(value) then
+      cause = Cause.combine(cause, value)
+    else
+      count = count + 1
+      message[count] = value
+    end
+  end
+  message.n = count
+  return core.withFiber(function(fiber)
+    local context = fiber.context
+    local logLevel = level or Context.get(context, CurrentLevelKey)
+    if ordinalOf(Context.get(context, MinimumKey), 0) > ordinalOf(logLevel, 0) then
+      return core.exitVoid
+    end
+    local loggers = Context.get(context, LoggersKey)
+    if #loggers > 0 then
+      local date = Context.get(context, ClockKey):currentTimeMillisUnsafe()
+      for _, logger in ipairs(loggers) do
+        logger.log({
+          message = message,
+          logLevel = logLevel,
+          cause = cause,
+          fiber = fiber,
+          date = date,
+        })
+      end
+    end
+    return core.exitVoid
+  end)
+end
+
+--- Logs the messages at `References.CurrentLogLevel`. Cause arguments become
+--- the call's cause. Succeeds with nil.
+---@param ... any
+---@return leffect.Effect
+function Effect.log(...)
+  return logAt(nil, ...)
+end
+
+---@param ... any
+---@return leffect.Effect
+function Effect.logTrace(...)
+  return logAt("Trace", ...)
+end
+
+---@param ... any
+---@return leffect.Effect
+function Effect.logDebug(...)
+  return logAt("Debug", ...)
+end
+
+---@param ... any
+---@return leffect.Effect
+function Effect.logInfo(...)
+  return logAt("Info", ...)
+end
+
+---@param ... any
+---@return leffect.Effect
+function Effect.logWarning(...)
+  return logAt("Warn", ...)
+end
+
+---@param ... any
+---@return leffect.Effect
+function Effect.logError(...)
+  return logAt("Error", ...)
+end
+
+---@param ... any
+---@return leffect.Effect
+function Effect.logFatal(...)
+  return logAt("Fatal", ...)
+end
+
+--- A function of the messages that logs them at `level`, or at the current
+--- level when `level` is nil.
+---@param level leffect.LogLevel.Severity?
+---@return fun(...): leffect.Effect
+function Effect.logWithLevel(level)
+  if level ~= nil then
+    ordinalOf(level, 3)
+  end
+  return function(...)
+    return logAt(level, ...)
+  end
+end
+
+local function copy(record)
+  local out = {}
+  for k, v in pairs(record) do
+    out[k] = v
+  end
+  return out
+end
+
+--- The pairs to set: `{ key, value }` for the key form, each pair of the
+--- record for the other. Raises at level 3 on anything else.
+local function annotationEntries(key, value, name)
+  if type(key) == "string" then
+    return { { key, value } }
+  elseif type(key) == "table" and not core.isEffect(key) then
+    local entries = {}
+    for k, v in pairs(key) do
+      if type(k) ~= "string" then
+        error(name .. ": annotation keys must be strings, got " .. describe(k), 3)
+      end
+      entries[#entries + 1] = { k, v }
+    end
+    return entries
+  end
+  error(name .. ": expected a key or a record, got " .. describe(key), 3)
+end
+
+--- Runs `self` with log annotations added: `key` set to `value`, or each
+--- pair of a record. A nil value removes the key.
+---@param self leffect.Effect
+---@param key string|table<string, any>
+---@param value any
+---@return leffect.Effect
+function Effect.annotateLogs(self, key, value)
+  local entries = annotationEntries(key, value, "Effect.annotateLogs")
+  return Effect.updateService(self, AnnotationsKey, function(current)
+    local updated = copy(current)
+    for _, entry in ipairs(entries) do
+      updated[entry[1]] = entry[2]
+    end
+    return updated
+  end)
+end
+
+--- Sets log annotations for the rest of the current scope. When the scope
+--- closes, each key still holding the value set goes back to its earlier
+--- value. Dies outside a scope.
+---@param key string|table<string, any>
+---@param value any
+---@return leffect.Effect
+function Effect.annotateLogsScoped(key, value)
+  local entries = annotationEntries(key, value, "Effect.annotateLogsScoped")
+  return Effect.updateServiceScoped(AnnotationsKey, function(current)
+    local updated = copy(current)
+    for _, entry in ipairs(entries) do
+      updated[entry[1]] = entry[2]
+    end
+    return updated
+  end, {
+    reset = function(original, _, current)
+      local restored = copy(current)
+      for _, entry in ipairs(entries) do
+        local k, v = entry[1], entry[2]
+        local now = current[k]
+        if now == v or (now ~= now and v ~= v) then
+          restored[k] = original[k]
+        end
+      end
+      return restored
+    end,
+  })
+end
+
+--- Runs `self` inside a log span named `label`, which loggers print as
+--- `label=<elapsed>ms`.
+---@param self leffect.Effect
+---@param label string
+---@return leffect.Effect
+function Effect.withLogSpan(self, label)
+  if type(label) ~= "string" then
+    error("Effect.withLogSpan: the label must be a string, got " .. describe(label), 2)
+  end
+  return core.flatMap(Clock.currentTimeMillis, function(now)
+    return Effect.updateService(self, SpansKey, function(spans)
+      local updated = { { label, now } }
+      for i, span in ipairs(spans) do
+        updated[i + 1] = span
+      end
+      return updated
+    end)
+  end)
+end
+
+--- Runs `self` with `logger` added after the current loggers, unless it is
+--- already one of them.
+---@param self leffect.Effect
+---@param logger leffect.Logger
+---@return leffect.Effect
+function Effect.withLogger(self, logger)
+  if not Logger.isLogger(logger) then
+    error("Effect.withLogger: expected a logger, got " .. describe(logger), 2)
+  end
+  return Effect.updateService(self, LoggersKey, function(loggers)
+    for _, existing in ipairs(loggers) do
+      if existing == logger then
+        return loggers
+      end
+    end
+    local updated = copy(loggers)
+    updated[#updated + 1] = logger
+    return updated
+  end)
+end
+
 local methods = core.methods
 methods.map = Effect.map
 methods.flatMap = Effect.flatMap
@@ -1673,5 +1890,8 @@ methods.asSome = Effect.asSome
 methods.when = Effect.when
 methods.catchNoSuchElement = Effect.catchNoSuchElement
 methods.timeoutOption = Effect.timeoutOption
+methods.annotateLogs = Effect.annotateLogs
+methods.withLogSpan = Effect.withLogSpan
+methods.withLogger = Effect.withLogger
 
 return Effect

@@ -18,6 +18,8 @@ references, layers with shared builds, runCallback, and a scheduler on luv
 (an optional dependency). Concurrency primitives: Ref, SynchronizedRef,
 Deferred, Latch, Semaphore, Queue and PubSub. Structural equality and hashing
 with Equal and Hash. Clock and Random services, with seeded random numbers.
+Duration and Schedule, with repeat and retry. Option and Result as data.
+Logging with levels, annotations, spans, loggers and formats.
 Targets LuaJIT 2.1 and Lua 5.4.
 ]],
   homepage = "https://github.com/arijit-gogoi/leffect",
@@ -46,6 +48,7 @@ build = {
     ["leffect"] = "src/leffect/init.lua",
     ["leffect.cause"] = "src/leffect/cause.lua",
     ["leffect.clock"] = "src/leffect/clock.lua",
+    ["leffect.console"] = "src/leffect/console.lua",
     ["leffect.context"] = "src/leffect/context.lua",
     ["leffect.core"] = "src/leffect/core.lua",
     ["leffect.deferred"] = "src/leffect/deferred.lua",
@@ -58,11 +61,14 @@ build = {
     ["leffect.hash"] = "src/leffect/hash.lua",
     ["leffect.latch"] = "src/leffect/latch.lua",
     ["leffect.layer"] = "src/leffect/layer.lua",
+    ["leffect.logger"] = "src/leffect/logger.lua",
+    ["leffect.loglevel"] = "src/leffect/loglevel.lua",
     ["leffect.option"] = "src/leffect/option.lua",
     ["leffect.pubsub"] = "src/leffect/pubsub.lua",
     ["leffect.queue"] = "src/leffect/queue.lua",
     ["leffect.random"] = "src/leffect/random.lua",
     ["leffect.ref"] = "src/leffect/ref.lua",
+    ["leffect.references"] = "src/leffect/references.lua",
     ["leffect.result"] = "src/leffect/result.lua",
     ["leffect.runtime"] = "src/leffect/runtime.lua",
     ["leffect.schedule"] = "src/leffect/schedule.lua",
