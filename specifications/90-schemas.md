@@ -342,7 +342,8 @@ Under Node, on `String`:
   member filter that failed, with that filter's text and message. The
   group's own annotations don't show in messages: under Node,
   `makeFilterGroup({ isMinLength(3), isPattern("^a") }, { expected =
-  "a good string" })` still reports both members' texts.
+  "a good string" })` still reports both members' texts. An empty list
+  raises at level 2.
 
 A filter is a table with `_tag = "Filter"`, a group one with
 `_tag = "FilterGroup"`.
@@ -350,7 +351,7 @@ A filter is a table with `_tag = "Filter"`, a group one with
 ### 91.3 Running checks
 
 **`Schema.check(s, c1, c2, ...)`** adds the checks after the node's
-checks. They run on the decoded value, after the type check, and for a
+checks, and raises at level 2 when given none. They run on the decoded value, after the type check, and for a
 container after its children succeed: a struct's check doesn't run when a
 field fails, as under Node.
 
@@ -412,6 +413,13 @@ These rules apply to the table:
   float such as `2.0` is an integer.
 - Each filter takes optional annotations last, merged over its own:
   `isMinLength(2, { message = "short!" })` gives `short!`.
+- A filter fails a value of a type it doesn't take: the comparisons fail
+  a value that isn't a number, and `isPattern` and `isTrimmed` one that
+  isn't a string. v4 differs at the edges: its `Order.Number` puts a
+  string above every number, its RegExp reads a number as its text, and
+  its `trim` throws on a number (§14).
+- `isPattern` checks its pattern when made, and raises at level 2 for a
+  malformed one.
 
 Under Node, the texts are those of the table, for example
 `Expected a value between 1 (excluded) and 5 (excluded)` and

@@ -121,14 +121,14 @@ Each of these becomes at least one spec.
     (§81.3, §82.5).
 45. **Disabled tracing costs nothing** (M10). With tracing
     disabled, no tracer is called and the clock is not read (§82.2).
-46. **Decoding never changes its input** (M11 design). Structs, tuples,
+46. **Decoding never changes its input** (M11). Structs, tuples,
     arrays and records decode into new tables. No table of the input is
     written to (§90.3, §90.4).
-47. **A schema without effects decodes at once** (M11 design). Its parser
+47. **A schema without effects decodes at once** (M11). Its parser
     returns an Exit, so every runner finishes without a fiber (§89.2).
-48. **Decoding is the same on both runtimes** (M11 design). Keys are
+48. **Decoding is the same on both runtimes** (M11). Keys are
     visited in sorted order, and lists are found by a key scan, never by
     `#` (§88.5).
-49. **Encoding is decoding the flipped schema** (M11 design).
+49. **Encoding is decoding the flipped schema** (M11).
     `encodeUnknownExit(s)(x)` equals `decodeUnknownExit(flip(s))(x)`
     (§89.3).

@@ -11,7 +11,9 @@ side, and `encode` the other way.
 ### 92.1 Getters
 
 **SchemaGetter** makes getters. A getter is a table with a `_tag` and a
-function `transform`, called with a dot. It is one of five kinds:
+function `transform`, called with a dot, and a shared metatable:
+`SchemaGetter.isGetter(u)` tests it, as `isTransformation` does for
+transformations (§92.2). It is one of five kinds:
 
 | Kind | Made by | `transform` takes | `transform` returns |
 |---|---|---|---|
@@ -52,6 +54,10 @@ These getters are built on the five, as in v4:
   and it reads Lua's hexadecimal floats and signed hexadecimal, which
   JavaScript doesn't. Under Node, `"-0x10"`, `"0x1p4"` and `"1_000"` give
   NaN, and `"0b1"` gives 1.
+
+  A value that isn't a string: a number gives itself, a boolean 1 or 0,
+  and anything else NaN, nil included (JavaScript's `Number(undefined)`;
+  its `Number(null)` is 0).
 - `String()` turns a value into a string: a number gives its
   `leffect.format` text (`"12"`, `"1.5"`, `"NaN"`, `"Infinity"`,
   `"1e+21"`), which is JavaScript's `String(n)` except at the extremes
@@ -114,7 +120,9 @@ Under Node, a `transformEffect` whose decode fails:
   and with `reportInput` `Invalid data "no"`;
 - as a struct field, gives `Expected a valid value\n  at ["a"]`.
 
-A getter that raises a Lua error gives a defect (§89.2). With an encode
+A getter that raises a Lua error gives a defect (§89.2), and so does a
+`transformEffect` getter that returns something other than an effect, or
+an Optional getter that returns something other than an Option. With an encode
 getter `forbidden(function() return "cannot encode" end)`, encoding fails
 with `cannot encode`, and with `forbiddenEncoding` with
 `Encoding is not supported`.

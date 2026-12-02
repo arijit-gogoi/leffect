@@ -83,21 +83,22 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Stack frames (M10) | `captureStackTrace`, `CurrentStackFrame`, frames pushed by `withParentSpan` and `fn`; `Tracer.context` | Left out | They capture JavaScript stacks; `Tracer.context` needs a run-loop change (decision 134, §84.4). |
 | `Effect.fn`'s body (M10) | A generator function, or a function that returns an effect; `{ self }` for `this` | A gen body, `body(run, ...)` | A Lua function can't show whether it is a generator (decision 135, §84.3). |
 | tracerLogger's text (M10) | `toStringUnknown`: an Option or a Result prints the indented JSON of its `toJSON`; a missing value prints `undefined` | A table with `__tostring` gives the JSON string of its text, such as `"some(1)"`; nil gives `nil` | As decision 120 and the `some(undefined)` row (§84.1). |
-| Null and undefined in Schema (M11 design) | `Null` and `Undefined` are two schemas, with the texts `null` and `undefined` | One schema, on nil, with the text `nil`; `NullOr`, `UndefinedOr` and `NullishOr` are one function | Lua has one nil (decision 143, §88.5). |
-| Nil fields (M11 design) | A key can be present with the value `undefined` | A nil field is missing, so a required field whose schema accepts nil rejects `{}` | A Lua table can't hold nil (decision 144, §88.6). |
-| Lists and objects (M11 design) | `Array.isArray`; object schemas reject arrays | A list is a table whose keys are exactly 1 to n; `Struct` and `Record` reject a non-empty list; `{}` is both | Lua has one kind of table (decision 145, §88.5). |
-| Schema key order (M11 design) | Declaration and insertion order | Sorted key order | Lua tables have no order (decision 146, §88.5). |
-| Schema paths (M11 design) | List indexes from 0 | From 1 | Lua's lists count from 1 (decision 147, §88.5). |
-| Schema strings (M11 design) | UTF-16 lengths; Unicode whitespace; `isPattern` takes a RegExp | Byte lengths; `%s`; a Lua pattern, printed as `the pattern <p>` | Lua strings are bytes (decision 148, §91.4). |
-| Number text (M11 design) | `String(n)` and `format(n)` write whole numbers below 1e21 in full, and `0.00001` and `1e-7` | `leffect.format`'s text (§66.4): `1e+20`, `1e-05`, `1e-07` | One number text for M8, M9 and M11, the same on both runtimes. Check messages and `NumberFromString` show it (§91.4). |
-| `NumberFromString` (M11 design) | JavaScript's `Number(s)` trims Unicode whitespace | The same grammar, trimming `%s` only | Lua strings are bytes (decision 149, §92.1). |
-| Record number keys (M11 design) | A `Number` key schema selects the string keys that read as numbers | It selects number keys | A Lua key can be a number (§90.5). |
-| Schema compilers (M11 design) | A compiler registry with JIT and AOT compilers; the `concurrency` option | The interpreter only; items are parsed in order | Decision 150 (§89.2). |
-| `make` and `asserts` (M11 design) | Throw `Error("Schema validation failed")` with the issue as its cause | Raise the `SchemaError` | Lua has no `Error` class (decision 151, §89.5). |
-| Schema adapter errors (M11 design) | `Error("Sync adapter can only throw schema errors")` and its relatives | Raise `Cause.squash(cause)`, as `runSync` does | Decision 152 (§89.4). |
-| Reported input (M11 design) | `"input" in issue` | `hasInput = true` | A Lua table can't hold a nil input (decision 153, §93.2). |
-| Union texts (M11 design) | `{ readonly "_tag": "A", ... }` | `{ "_tag": "A", ... }` | Lua has no read-only tables (decision 154, §90.6). |
-| `filter.and` (M11 design) | `filter.and(other)` | `filter:and_(other)` | `and` is a Lua keyword (decision 142). |
+| Null and undefined in Schema (M11) | `Null` and `Undefined` are two schemas, with the texts `null` and `undefined` | One schema, on nil, with the text `nil`; `NullOr`, `UndefinedOr` and `NullishOr` are one function | Lua has one nil (decision 143, §88.5). |
+| Nil fields (M11) | A key can be present with the value `undefined` | A nil field is missing, so a required field whose schema accepts nil rejects `{}` | A Lua table can't hold nil (decision 144, §88.6). |
+| Lists and objects (M11) | `Array.isArray`; object schemas reject arrays | A list is a table whose keys are exactly 1 to n; `Struct` and `Record` reject a non-empty list; `{}` is both | Lua has one kind of table (decision 145, §88.5). |
+| Schema key order (M11) | Declaration and insertion order | Sorted key order | Lua tables have no order (decision 146, §88.5). |
+| Schema paths (M11) | List indexes from 0 | From 1 | Lua's lists count from 1 (decision 147, §88.5). |
+| Schema strings (M11) | UTF-16 lengths; Unicode whitespace; `isPattern` takes a RegExp | Byte lengths; `%s`; a Lua pattern, printed as `the pattern <p>` | Lua strings are bytes (decision 148, §91.4). |
+| Number text (M11) | `String(n)` and `format(n)` write whole numbers below 1e21 in full, and `0.00001` and `1e-7` | `leffect.format`'s text (§66.4): `1e+20`, `1e-05`, `1e-07` | One number text for M8, M9 and M11, the same on both runtimes. Check messages and `NumberFromString` show it (§91.4). |
+| `NumberFromString` (M11) | JavaScript's `Number(s)` trims Unicode whitespace | The same grammar, trimming `%s` only | Lua strings are bytes (decision 149, §92.1). |
+| Record number keys (M11) | A `Number` key schema selects the string keys that read as numbers | It selects number keys | A Lua key can be a number (§90.5). |
+| Schema compilers (M11) | A compiler registry with JIT and AOT compilers; the `concurrency` option | The interpreter only; items are parsed in order | Decision 150 (§89.2). |
+| `make` and `asserts` (M11) | Throw `Error("Schema validation failed")` with the issue as its cause | Raise the `SchemaError` | Lua has no `Error` class (decision 151, §89.5). |
+| Schema adapter errors (M11) | `Error("Sync adapter can only throw schema errors")` and its relatives | Raise `Cause.squash(cause)`, as `runSync` does | Decision 152 (§89.4). |
+| Reported input (M11) | `"input" in issue` | `hasInput = true` | A Lua table can't hold a nil input (decision 153, §93.2). |
+| Union texts (M11) | `{ readonly "_tag": "A", ... }` | `{ "_tag": "A", ... }` | Lua has no read-only tables (decision 154, §90.6). |
+| `filter.and` (M11) | `filter.and(other)` | `filter:and_(other)` | `and` is a Lua keyword (decision 142). |
+| Checks on other types (M11) | `Order.Number` puts a string above every number; `RegExp.test` reads a number as its text; `s.trim()` on a number throws | A check fails a value of a type it doesn't take: the comparisons and `isMultipleOf` a non-number, the string checks a non-string | Lua's comparisons raise on mixed types; a type error isn't a defect (§91.4). |
 | Log values (M9) | `console.log` prints non-strings with `util.inspect` | `leffect.format` text | The same text on both runtimes (§76.2, decision 120). |
 | `Cause.pretty` (M9) | A plain object is named `Error`; every JavaScript falsy value is an unknown error; the JavaScript stack | A tagged table is named by its `_tag`; only nil and false are unknown errors; the Lua traceback | Tagged tables play the role of `Data.TaggedError` (§77.1, decision 121). |
 | Nil annotation (M9) | The key stays, with `undefined` | The key is removed | A Lua table can't hold nil (§75.2, decision 122). |
