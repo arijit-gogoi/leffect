@@ -107,9 +107,22 @@ show = function(value)
     end
     return "[" .. table.concat(parts, ",") .. "]"
   end
-  local keys = {}
+  local keys, max, positional = {}, 0, true
   for k in pairs(value) do
     keys[#keys + 1] = k
+    if type(k) == "number" and k >= 1 and k % 1 == 0 then
+      max = math.max(max, k)
+    else
+      positional = false
+    end
+  end
+  if positional and max > 0 then
+    -- A tuple: a list read by position (§99.7).
+    local parts = {}
+    for i = 1, max do
+      parts[i] = show(value[i])
+    end
+    return "[" .. table.concat(parts, ",") .. "]"
   end
   table.sort(keys, keyOrder)
   local parts = {}

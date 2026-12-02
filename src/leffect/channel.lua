@@ -253,6 +253,261 @@ function Channel.failCause(cause)
   return fromPull(exitSucceed(exitFailCause(cause)))
 end
 
+-- Operators -------------------------------------------------------------------
+
+--- Runs `pull`: a success goes to `onSuccess`, a Done to `onDone` with its
+--- value, and any other cause to `onFailure` (v4's `Pull.matchEffect`).
+---@param pull leffect.Effect
+---@param onSuccess fun(value: any): leffect.Effect
+---@param onFailure fun(cause: leffect.Cause): leffect.Effect
+---@param onDone fun(leftover: any): leffect.Effect
+---@return leffect.Effect
+function Channel.matchPull(pull, onSuccess, onFailure, onDone)
+  return flatMap(core.exit(pull), function(exit)
+    if exit._op == core.OP_SUCCESS then
+      return onSuccess(exit.value)
+    end
+    local halt = Pull.filterDone(exit.cause)
+    if halt._tag == "Success" then
+      return onDone(halt.success.value)
+    end
+    return onFailure(halt.failure)
+  end)
+end
+
+--- Emits `f(element, i)` for each element, `i` from 1 on each run
+--- (Channel.ts 2112).
+---@param channel leffect.Channel
+---@param f fun(element: any, i: integer): any
+---@return leffect.Channel
+function Channel.map(channel, f)
+  return Channel.transformPull(channel, function(pull)
+    return core.sync(function()
+      local i = 0
+      return map(pull, function(element)
+        i = i + 1
+        return f(element, i)
+      end)
+    end)
+  end)
+end
+
+--- Emits the value of `f(element, i)`, an effect, for each element, one at a
+--- time; `i` counts from 1 on each run (Channel.ts 2445).
+---@param channel leffect.Channel
+---@param f fun(element: any, i: integer): leffect.Effect
+---@return leffect.Channel
+function Channel.mapEffectSequential(channel, f)
+  return fromTransform(function(upstream, scope)
+    local i = 0
+    return map(channel.transform(upstream, scope), function(pull)
+      return flatMap(pull, function(element)
+        i = i + 1
+        return f(element, i)
+      end)
+    end)
+  end)
+end
+
+--- A channel of chunks as a channel of their elements (Channel.ts 3770).
+---@param channel leffect.Channel
+---@return leffect.Channel
+function Channel.flattenArray(channel)
+  return Channel.transformPull(channel, function(pull)
+    local array, index, count = nil, 0, 0
+    local loop
+    loop = suspend(function()
+      if array == nil then
+        return flatMap(pull, function(chunk)
+          local n = chunk.n
+          if n == 0 then
+            return loop
+          elseif n > 1 then
+            array, index, count = chunk, 1, n
+          end
+          return exitSucceed(chunk[1])
+        end)
+      end
+      index = index + 1
+      local value = array[index]
+      if index >= count then
+        array, index = nil, 0
+      end
+      return exitSucceed(value)
+    end)
+    return exitSucceed(loop)
+  end)
+end
+
+--- Pulls to the end and emits nothing (Channel.ts 3859).
+---@param channel leffect.Channel
+---@return leffect.Channel
+function Channel.drain(channel)
+  return Channel.transformPull(channel, function(pull)
+    return exitSucceed(EffectExtra.forever(pull, true))
+  end)
+end
+
+--- Threads a state through the elements (Channel.ts 4991). `f(state,
+--- element)` returns a pair `{ state2, values }`, or an effect of one;
+--- `values` is a list, with `n`, of elements to emit. When the upstream fails
+--- or ends, `onHalt(state)` may give a last list, emitted before the cause.
+---@param channel leffect.Channel
+---@param initial fun(): any
+---@param f fun(state: any, element: any): table|leffect.Effect
+---@param onHalt (fun(state: any): table?)?
+---@return leffect.Channel
+function Channel.mapAccum(channel, initial, f, onHalt)
+  return fromTransform(function(upstream, scope)
+    return map(channel.transform(upstream, scope), function(pull)
+      local state = initial()
+      local current, index, count = nil, 0, 0
+      local halted
+      local pullNext = EffectExtra.matchCauseEffect(pull, function(element)
+        local pair = f(state, element)
+        if core.isEffect(pair) then
+          return pair
+        end
+        return exitSucceed(pair)
+      end, function(cause)
+        halted = cause
+        if onHalt then
+          local values = onHalt(state)
+          if values and values.n > 0 then
+            return exitSucceed({ state, values })
+          end
+        end
+        return exitFailCause(cause)
+      end)
+      local loop
+      loop = suspend(function()
+        if current == nil then
+          if halted then
+            return exitFailCause(halted)
+          end
+          return flatMap(pullNext, function(pair)
+            state = pair[1]
+            local values = pair[2]
+            local n = values.n
+            if n == 0 then
+              return loop
+            elseif n == 1 then
+              return exitSucceed(values[1])
+            end
+            current, count = values, n
+            return loop
+          end)
+        end
+        index = index + 1
+        local value = current[index]
+        if index >= count then
+          current, index = nil, 0
+        end
+        return exitSucceed(value)
+      end)
+      return loop
+    end)
+  end)
+end
+
+--- Emits `initial`, then the state after each element, `f(state, element)`,
+--- an effect (Channel.ts 5344).
+---@param channel leffect.Channel
+---@param initial any
+---@param f fun(state: any, element: any): leffect.Effect
+---@return leffect.Channel
+function Channel.scanEffect(channel, initial, f)
+  return fromTransform(function(upstream, scope)
+    return map(channel.transform(upstream, scope), function(pull)
+      local state, isFirst = initial, true
+      local step = map(
+        flatMap(pull, function(element)
+          return f(state, element)
+        end),
+        function(s)
+          state = s
+          return s
+        end
+      )
+      return suspend(function()
+        if isFirst then
+          isFirst = false
+          return exitSucceed(state)
+        end
+        return step
+      end)
+    end)
+  end)
+end
+
+--- Runs `f(value)`'s channel for each value, one after the other, each in a
+--- child scope that closes when it ends (Channel.ts 2989). A child scope
+--- without finalizers is kept for the next one.
+---@param channel leffect.Channel
+---@param f fun(value: any): leffect.Channel
+---@return leffect.Channel
+function Channel.flatMapSequential(channel, f)
+  return fromTransform(function(upstream, scope)
+    return map(channel.transform(upstream, scope), function(pull)
+      local childPull, childScope
+      local makePull
+      local function onDone()
+        childPull = nil
+        if childScope.state == "open" and childScope.live == 0 then
+          return makePull
+        end
+        local closing = childScope
+        childScope = nil
+        return flatMap(Scope.close(closing, exitVoid), function()
+          return makePull
+        end)
+      end
+      makePull = flatMap(pull, function(value)
+        if childScope == nil then
+          childScope = Scope.forkUnsafe(scope)
+        end
+        return flatMap(f(value).transform(upstream, childScope), function(built)
+          childPull = catchDone(built, onDone)
+          return childPull
+        end)
+      end)
+      return suspend(function()
+        return childPull or makePull
+      end)
+    end)
+  end)
+end
+
+--- On a failure that isn't a Done, closes the channel's scope with it and
+--- goes on with `f(cause)`'s channel (Channel.ts 5528).
+---@param channel leffect.Channel
+---@param f fun(cause: leffect.Cause): leffect.Channel
+---@return leffect.Channel
+function Channel.catchCause(channel, f)
+  return fromTransform(function(upstream, scope)
+    local forked = Scope.forkUnsafe(scope)
+    return map(channel.transform(upstream, forked), function(pull)
+      local currentPull
+      currentPull = core.catchCause(pull, function(cause)
+        if Pull.isDoneCause(cause) then
+          return exitFailCause(cause)
+        end
+        local closing = forked
+        forked = Scope.forkUnsafe(scope)
+        return flatMap(Scope.close(closing, exitFailCause(cause)), function()
+          return flatMap(f(cause).transform(upstream, forked), function(childPull)
+            currentPull = childPull
+            return childPull
+          end)
+        end)
+      end)
+      return suspend(function()
+        return currentPull
+      end)
+    end)
+  end)
+end
+
 -- Callbacks -------------------------------------------------------------------
 
 --- At the first pull: a queue, closed with the scope, and `f(queue)` forked in

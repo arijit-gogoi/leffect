@@ -17,9 +17,11 @@ local Cause = require("leffect.cause")
 local Channel = require("leffect.channel")
 local Effect = require("leffect.effect")
 local EffectExtra = require("leffect.effectextra")
+local Equal = require("leffect.equal")
 local Option = require("leffect.option")
 local PubSub = require("leffect.pubsub")
 local Queue = require("leffect.queue")
+local Result = require("leffect.result")
 local Sink = require("leffect.sink")
 local core = require("leffect.core")
 local runtime = require("leffect.runtime")
@@ -27,8 +29,9 @@ local runtime = require("leffect.runtime")
 local error, getmetatable, select, setmetatable, type =
   error, getmetatable, select, setmetatable, type
 local concat = table.concat
+local find, sub = string.find, string.sub
 
-local exitSucceed = core.exitSucceed
+local exitSucceed, exitFailCause, exitVoid = core.exitSucceed, core.exitFailCause, core.exitVoid
 local flatMap, map, suspend = core.flatMap, core.map, core.suspend
 local whileLoop = EffectExtra.whileLoop
 local normalize, normalizeNonEmpty = Channel.normalize, Channel.normalizeNonEmpty
@@ -39,6 +42,14 @@ local Stream = {}
 local methods = {}
 
 local StreamMT = { __index = methods, __name = "leffect.Stream" }
+
+---@class leffect.Stream.MapEffectOptions
+---@field concurrency (number|"unbounded")? How many effects may run at once; default 1.
+---@field unordered boolean? Emit each value as soon as it is ready (§104.2).
+
+---@class leffect.Stream.MapBothOptions
+---@field onElement fun(a: any, i: integer): any
+---@field onError fun(err: any): any
 
 ---A stream: values that arrive over time, in chunks. Each operator and runner
 ---is also a method, with the stream first.
@@ -60,15 +71,55 @@ local StreamMT = { __index = methods, __name = "leffect.Stream" }
 ---@field toPull fun(self: leffect.Stream): leffect.Effect
 ---@field scoped fun(self: leffect.Stream): leffect.Stream
 ---@field when fun(self: leffect.Stream, test: leffect.Effect): leffect.Stream
----@field transformPull fun(self: leffect.Stream, f: function): leffect.Stream
----@field transformPullBracket fun(self: leffect.Stream, f: function): leffect.Stream
+---@field transformPull fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field transformPullBracket fun(self: leffect.Stream, ...: any): leffect.Stream
 ---@field map fun(self: leffect.Stream, f: fun(a: any, i: integer): any): leffect.Stream
+---@field as fun(self: leffect.Stream, value: any): leffect.Stream
+---@field mapBoth fun(self: leffect.Stream, ...: any): leffect.Stream
 ---@field mapArray fun(self: leffect.Stream, f: fun(chunk: table, i: integer): table): leffect.Stream
+---@field mapArrayEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field mapEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field flattenEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field tap fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field tapBoth fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field drain fun(self: leffect.Stream): leffect.Stream
+---@field result fun(self: leffect.Stream): leffect.Stream
+---@field filter fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field filterMap fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field filterEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field filterMapEffect fun(self: leffect.Stream, ...: any): leffect.Stream
 ---@field take fun(self: leffect.Stream, n: number): leffect.Stream
----@field takeUntil fun(self: leffect.Stream, predicate: function, options: table?): leffect.Stream
+---@field takeRight fun(self: leffect.Stream, n: number): leffect.Stream
+---@field takeUntil fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field takeUntilEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field takeWhile fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field takeWhileEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field drop fun(self: leffect.Stream, n: number): leffect.Stream
+---@field dropRight fun(self: leffect.Stream, n: number): leffect.Stream
+---@field dropUntil fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field dropUntilEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field dropWhile fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field dropWhileEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field scan fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field scanEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field mapAccum fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field mapAccumEffect fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field changes fun(self: leffect.Stream): leffect.Stream
+---@field changesWith fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field zipWithIndex fun(self: leffect.Stream): leffect.Stream
+---@field chunks fun(self: leffect.Stream): leffect.Stream
+---@field rechunk fun(self: leffect.Stream, size: number): leffect.Stream
+---@field grouped fun(self: leffect.Stream, n: number): leffect.Stream
+---@field splitLines fun(self: leffect.Stream): leffect.Stream
+---@field concat fun(self: leffect.Stream, that: leffect.Stream): leffect.Stream
+---@field flatMap fun(self: leffect.Stream, ...: any): leffect.Stream
 ---@field onExit fun(self: leffect.Stream, f: fun(exit: leffect.Exit): leffect.Effect?): leffect.Stream
 ---@field onError fun(self: leffect.Stream, f: fun(cause: leffect.Cause): leffect.Effect?): leffect.Stream
 ---@field ensuring fun(self: leffect.Stream, effect: leffect.Effect): leffect.Stream
+---@field catchCause fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field catchAll fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field mapError fun(self: leffect.Stream, ...: any): leffect.Stream
+---@field tapError fun(self: leffect.Stream, ...: any): leffect.Stream
 
 --- The default chunk size of `range` and `fromIteratorSucceed` (Channel.ts
 --- 473).
@@ -172,6 +223,12 @@ end
 
 Stream._fromChannel = fromChannel
 
+-- What `concat` and `suspend` were made from, so that `concat` can flatten
+-- nested concatenations and evaluate suspended streams without nesting
+-- channels (Stream.ts 4003).
+local concatParts = setmetatable({}, { __mode = "k" })
+local suspended = setmetatable({}, { __mode = "k" })
+
 --- Whether `value` is a stream.
 ---@param value any
 ---@return boolean
@@ -272,7 +329,7 @@ end
 ---@return leffect.Stream
 function Stream.suspend(f)
   checkFunction(f, "Stream.suspend")
-  return fromChannel(Channel.suspend(function()
+  local stream = fromChannel(Channel.suspend(function()
     local stream = f()
     if getmetatable(stream) ~= StreamMT then
       error(
@@ -282,6 +339,8 @@ function Stream.suspend(f)
     end
     return stream.channel
   end))
+  suspended[stream] = f
+  return stream
 end
 
 --- Emits the list's elements: the whole list as one chunk, or with
@@ -1001,6 +1060,17 @@ function Stream.map(stream, f)
   end))
 end
 
+--- Emits `value` for each element.
+---@param stream leffect.Stream
+---@param value any
+---@return leffect.Stream
+function Stream.as(stream, value)
+  checkStream(stream, "Stream.as")
+  return Stream.map(stream, function()
+    return value
+  end)
+end
+
 --- Emits `f(chunk, i)` for each chunk, `i` counting chunks from 1. A list
 --- without `n` is read with `#`; an empty one is skipped, and the stream
 --- pulls again (decision 165).
@@ -1027,7 +1097,293 @@ function Stream.mapArray(stream, f)
   end))
 end
 
--- Taking (§102.3) -------------------------------------------------------------
+--- `mapArray` with `f` returning an effect of a list (Stream.ts 2345). An
+--- empty list is skipped (decision 165).
+---@param stream leffect.Stream
+---@param f fun(chunk: table, i: integer): leffect.Effect
+---@return leffect.Stream
+function Stream.mapArrayEffect(stream, f)
+  checkStream(stream, "Stream.mapArrayEffect")
+  checkFunction(f, "Stream.mapArrayEffect")
+  return fromChannel(Channel.fromTransform(function(upstream, scope)
+    local i = 0
+    return map(stream.channel.transform(upstream, scope), function(pull)
+      local loop
+      loop = flatMap(pull, function(chunk)
+        i = i + 1
+        return flatMap(f(chunk, i), function(list)
+          local out, n = asChunk(list)
+          if n == 0 then
+            return loop
+          end
+          return exitSucceed(out)
+        end)
+      end)
+      return loop
+    end)
+  end))
+end
+
+--- Emits the value of `f(a, i)`, an effect, as a singleton; `i` counts
+--- elements from 1 (Stream.ts 2153). One at a time by default; with
+--- `options.concurrency`, see §104.2.
+---@param stream leffect.Stream
+---@param f fun(a: any, i: integer): leffect.Effect
+---@param options leffect.Stream.MapEffectOptions?
+---@return leffect.Stream
+function Stream.mapEffect(stream, f, options)
+  checkStream(stream, "Stream.mapEffect")
+  checkFunction(f, "Stream.mapEffect")
+  checkOptions(options, "Stream.mapEffect")
+  local elements = Channel.flattenArray(stream.channel)
+  return fromChannel(Channel.map(Channel.mapEffectSequential(elements, f), singleton))
+end
+
+local function identity(value)
+  return value
+end
+
+--- Runs each element, an effect, and emits its value, with `mapEffect`'s
+--- options (Stream.ts 2287).
+---@param stream leffect.Stream
+---@param options leffect.Stream.MapEffectOptions?
+---@return leffect.Stream
+function Stream.flattenEffect(stream, options)
+  checkStream(stream, "Stream.flattenEffect")
+  return Stream.mapEffect(stream, identity, options)
+end
+
+--- Runs `f(a)`, an effect, and emits `a`, as a singleton (Stream.ts 2486).
+---@param stream leffect.Stream
+---@param f fun(a: any): leffect.Effect
+---@param options leffect.Stream.MapEffectOptions?
+---@return leffect.Stream
+function Stream.tap(stream, f, options)
+  checkStream(stream, "Stream.tap")
+  checkFunction(f, "Stream.tap")
+  return Stream.mapEffect(stream, function(a)
+    return Effect.as(f(a), a)
+  end, options)
+end
+
+--- `tap` with `options.onElement`, and on an error, `options.onError(e)`
+--- (Stream.ts 2599).
+---@param stream leffect.Stream
+---@param options { onElement: function, onError: function, concurrency: (number|"unbounded")? }
+---@return leffect.Stream
+function Stream.tapBoth(stream, options)
+  checkStream(stream, "Stream.tapBoth")
+  if type(options) ~= "table" then
+    error("Stream.tapBoth: expected an options table, got " .. describe(options), 2)
+  end
+  checkFunction(options.onElement, "Stream.tapBoth")
+  checkFunction(options.onError, "Stream.tapBoth")
+  return Stream.tap(Stream.tapError(stream, options.onError), options.onElement, {
+    concurrency = options.concurrency,
+  })
+end
+
+--- Emits nothing, and ends or fails when the stream does.
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.drain(stream)
+  checkStream(stream, "Stream.drain")
+  return fromChannel(Channel.drain(stream.channel))
+end
+
+--- Emits `Result.succeed(a)` for each element. An error, where `catchAll`
+--- would catch it, becomes a last element `Result.fail(e)` (Stream.ts 2452).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.result(stream)
+  checkStream(stream, "Stream.result")
+  return Stream.catchAll(Stream.map(stream, Result.succeed), function(e)
+    return Stream.succeed(Result.fail(e))
+  end)
+end
+
+--- `map` with `options.onElement`, and `mapError` with `options.onError`.
+---@param stream leffect.Stream
+---@param options leffect.Stream.MapBothOptions
+---@return leffect.Stream
+function Stream.mapBoth(stream, options)
+  checkStream(stream, "Stream.mapBoth")
+  if type(options) ~= "table" then
+    error("Stream.mapBoth: expected an options table, got " .. describe(options), 2)
+  end
+  checkFunction(options.onElement, "Stream.mapBoth")
+  checkFunction(options.onError, "Stream.mapBoth")
+  return Stream.mapError(Stream.map(stream, options.onElement), options.onError)
+end
+
+-- Filtering (§102.2) ----------------------------------------------------------
+
+--- Keeps the elements for which `predicate(a)` is true. A chunk with none
+--- left is dropped (Stream.ts 6346).
+---@param stream leffect.Stream
+---@param predicate fun(a: any): boolean
+---@return leffect.Stream
+function Stream.filter(stream, predicate)
+  checkStream(stream, "Stream.filter")
+  checkFunction(predicate, "Stream.filter")
+  return fromChannel(Channel.transformPull(stream.channel, function(pull)
+    local loop
+    loop = flatMap(pull, function(chunk)
+      local out, k = {}, 0
+      for i = 1, chunk.n do
+        local a = chunk[i]
+        if predicate(a) then
+          k = k + 1
+          out[k] = a
+        end
+      end
+      if k == 0 then
+        return loop
+      end
+      out.n = k
+      return exitSucceed(out)
+    end)
+    return exitSucceed(loop)
+  end))
+end
+
+--- Emits the success values of `filter(a)`, a Result; failures are dropped
+--- (Stream.ts 6471).
+---@param stream leffect.Stream
+---@param filter fun(a: any): leffect.Result
+---@return leffect.Stream
+function Stream.filterMap(stream, filter)
+  checkStream(stream, "Stream.filterMap")
+  checkFunction(filter, "Stream.filterMap")
+  return fromChannel(Channel.transformPull(stream.channel, function(pull)
+    local loop
+    loop = flatMap(pull, function(chunk)
+      local out, k = {}, 0
+      for i = 1, chunk.n do
+        local result = filter(chunk[i])
+        if result._tag == "Success" then
+          k = k + 1
+          out[k] = result.success
+        end
+      end
+      if k == 0 then
+        return loop
+      end
+      out.n = k
+      return exitSucceed(out)
+    end)
+    return exitSucceed(loop)
+  end))
+end
+
+--- Runs `step(a)`, an effect, on each element of `chunk` in order, and
+--- succeeds with a chunk of what `keep(a, value)` returns a non-nil box for:
+--- `{ v }` keeps `v`.
+---@param chunk table
+---@param step fun(a: any): leffect.Effect
+---@param keep fun(a: any, value: any): table?
+---@return leffect.Effect
+local function filterChunkEffect(chunk, step, keep)
+  local out, k, i = {}, 0, 0
+  return map(
+    whileLoop(function()
+      return i < chunk.n
+    end, function()
+      i = i + 1
+      return step(chunk[i])
+    end, function(value)
+      local box = keep(chunk[i], value)
+      if box then
+        k = k + 1
+        out[k] = box[1]
+      end
+    end),
+    function()
+      out.n = k
+      return out
+    end
+  )
+end
+
+--- Keeps the elements whose `predicate(a, i)`, an effect, succeeds with
+--- true; `i` counts elements from 1 (Stream.ts 6544).
+---@param stream leffect.Stream
+---@param predicate fun(a: any, i: integer): leffect.Effect
+---@return leffect.Stream
+function Stream.filterEffect(stream, predicate)
+  checkStream(stream, "Stream.filterEffect")
+  checkFunction(predicate, "Stream.filterEffect")
+  local function keep(a, pass)
+    if pass then
+      return { a }
+    end
+    return nil
+  end
+  return fromChannel(Channel.transformPull(stream.channel, function(pull)
+    return core.sync(function()
+      local i = 0
+      local function step(a)
+        i = i + 1
+        return predicate(a, i)
+      end
+      local filtered = flatMap(pull, function(chunk)
+        return filterChunkEffect(chunk, step, keep)
+      end)
+      local loop
+      loop = flatMap(filtered, function(out)
+        if out.n == 0 then
+          return loop
+        end
+        return exitSucceed(out)
+      end)
+      return loop
+    end)
+  end))
+end
+
+--- `filterMap` with a filter that returns an effect of a Result (Stream.ts
+--- 6627).
+---@param stream leffect.Stream
+---@param filter fun(a: any): leffect.Effect
+---@return leffect.Stream
+function Stream.filterMapEffect(stream, filter)
+  checkStream(stream, "Stream.filterMapEffect")
+  checkFunction(filter, "Stream.filterMapEffect")
+  local function keep(_, result)
+    if result._tag == "Success" then
+      return { result.success }
+    end
+    return nil
+  end
+  return fromChannel(Channel.transformPull(stream.channel, function(pull)
+    local loop
+    loop = flatMap(pull, function(chunk)
+      return flatMap(filterChunkEffect(chunk, filter, keep), function(out)
+        if out.n == 0 then
+          return loop
+        end
+        return exitSucceed(out)
+      end)
+    end)
+    return exitSucceed(loop)
+  end))
+end
+
+-- Taking and dropping (§102.3) ------------------------------------------------
+
+--- The elements `chunk[from..to]` as a chunk.
+---@param chunk table
+---@param from integer
+---@param to integer
+---@return table
+local function slice(chunk, from, to)
+  local out, k = { n = to - from + 1 }, 0
+  for i = from, to do
+    k = k + 1
+    out[k] = chunk[i]
+  end
+  return out
+end
 
 ---@param stream leffect.Stream
 ---@param predicate fun(a: any, i: integer): boolean
@@ -1045,8 +1401,7 @@ local function takeUntil(stream, predicate, excludeLast)
           return pull
         end),
         function(chunk)
-          local n = chunk.n
-          for j = 1, n do
+          for j = 1, chunk.n do
             i = i + 1
             if predicate(chunk[j], i) then
               ended = true
@@ -1057,11 +1412,7 @@ local function takeUntil(stream, predicate, excludeLast)
               if count == 0 then
                 return Cause.done()
               end
-              local out = { n = count }
-              for k = 1, count do
-                out[k] = chunk[k]
-              end
-              return exitSucceed(out)
+              return exitSucceed(slice(chunk, 1, count))
             end
           end
           return exitSucceed(chunk)
@@ -1072,7 +1423,8 @@ local function takeUntil(stream, predicate, excludeLast)
 end
 
 --- Emits up to and including the first element for which `predicate(a, i)`
---- is true, then ends. With `options.excludeLast`, without that element.
+--- is true, then ends. With `options.excludeLast`, without that element
+--- (Stream.ts 11193).
 ---@param stream leffect.Stream
 ---@param predicate fun(a: any, i: integer): boolean
 ---@param options { excludeLast: boolean? }?
@@ -1098,6 +1450,782 @@ function Stream.take(stream, n)
   return takeUntil(stream, function(_, i)
     return i == count
   end)
+end
+
+---@param stream leffect.Stream
+---@param predicate fun(a: any, i: integer): leffect.Effect
+---@param excludeLast boolean?
+---@return leffect.Stream
+local function takeUntilEffect(stream, predicate, excludeLast)
+  return Stream.transformPull(stream, function(pull)
+    return core.sync(function()
+      local i, ended = 0, false
+      return suspend(function()
+        if ended then
+          return Cause.done()
+        end
+        return flatMap(pull, function(chunk)
+          local n = chunk.n
+          local function step(j)
+            if j > n then
+              return exitSucceed(chunk)
+            end
+            i = i + 1
+            return flatMap(predicate(chunk[j], i), function(stop)
+              if not stop then
+                return step(j + 1)
+              end
+              ended = true
+              local count = j
+              if excludeLast then
+                count = j - 1
+              end
+              if count == 0 then
+                return Cause.done()
+              end
+              return exitSucceed(slice(chunk, 1, count))
+            end)
+          end
+          return step(1)
+        end)
+      end)
+    end)
+  end)
+end
+
+--- `takeUntil` with a predicate that returns an effect (Stream.ts 11328).
+---@param stream leffect.Stream
+---@param predicate fun(a: any, i: integer): leffect.Effect
+---@param options { excludeLast: boolean? }?
+---@return leffect.Stream
+function Stream.takeUntilEffect(stream, predicate, options)
+  checkStream(stream, "Stream.takeUntilEffect")
+  checkFunction(predicate, "Stream.takeUntilEffect")
+  checkOptions(options, "Stream.takeUntilEffect")
+  return takeUntilEffect(stream, predicate, options and options.excludeLast)
+end
+
+--- Emits elements while `predicate(a, i)` is true, and ends at the first
+--- false (Stream.ts 11447).
+---@param stream leffect.Stream
+---@param predicate fun(a: any, i: integer): boolean
+---@return leffect.Stream
+function Stream.takeWhile(stream, predicate)
+  checkStream(stream, "Stream.takeWhile")
+  checkFunction(predicate, "Stream.takeWhile")
+  return Stream.transformPull(stream, function(pull)
+    return core.sync(function()
+      local i, ended = 0, false
+      local pump
+      pump = flatMap(
+        suspend(function()
+          if ended then
+            return Cause.done()
+          end
+          return pull
+        end),
+        function(chunk)
+          local count = 0
+          for j = 1, chunk.n do
+            i = i + 1
+            if not predicate(chunk[j], i) then
+              ended = true
+              break
+            end
+            count = j
+          end
+          if count > 0 then
+            if count == chunk.n then
+              return exitSucceed(chunk)
+            end
+            return exitSucceed(slice(chunk, 1, count))
+          elseif ended then
+            return Cause.done()
+          end
+          return pump
+        end
+      )
+      return pump
+    end)
+  end)
+end
+
+local function negateEffect(predicate)
+  return function(a, i)
+    return map(predicate(a, i), function(b)
+      return not b
+    end)
+  end
+end
+
+--- `takeWhile` with a predicate that returns an effect (Stream.ts 11698).
+---@param stream leffect.Stream
+---@param predicate fun(a: any, i: integer): leffect.Effect
+---@return leffect.Stream
+function Stream.takeWhileEffect(stream, predicate)
+  checkStream(stream, "Stream.takeWhileEffect")
+  checkFunction(predicate, "Stream.takeWhileEffect")
+  return takeUntilEffect(stream, negateEffect(predicate), true)
+end
+
+local NO_VALUES = { n = 0 }
+
+--- Keeps the last `n` elements and emits them as one chunk at the end, or
+--- before a failure (Stream.ts 11081).
+---@param stream leffect.Stream
+---@param n number
+---@return leffect.Stream
+function Stream.takeRight(stream, n)
+  checkStream(stream, "Stream.takeRight")
+  local count = normalize(n)
+  if count == 0 then
+    return Stream.empty
+  end
+  local function newList()
+    return { first = 1, last = 0 }
+  end
+  return fromChannel(Channel.mapAccum(stream.channel, newList, function(list, chunk)
+    local last = list.last
+    for i = 1, chunk.n do
+      last = last + 1
+      list[last] = chunk[i]
+    end
+    list.last = last
+    local first = list.first
+    while last - first + 1 > count do
+      list[first] = nil
+      first = first + 1
+    end
+    list.first = first
+    return { list, NO_VALUES }
+  end, function(list)
+    local size = list.last - list.first + 1
+    if size == 0 then
+      return NO_VALUES
+    end
+    local out = slice(list, list.first, list.last)
+    list.first, list.last = 1, 0
+    return { out, n = 1 }
+  end))
+end
+
+--- Drops the first `normalize(n)` elements (Stream.ts 11798).
+---@param stream leffect.Stream
+---@param n number
+---@return leffect.Stream
+function Stream.drop(stream, n)
+  checkStream(stream, "Stream.drop")
+  local count = normalize(n)
+  if count == 0 then
+    return stream
+  end
+  return Stream.transformPull(stream, function(pull)
+    return core.sync(function()
+      local dropped = 0
+      local pump
+      pump = flatMap(pull, function(chunk)
+        if dropped >= count then
+          return exitSucceed(chunk)
+        end
+        dropped = dropped + chunk.n
+        if dropped <= count then
+          return pump
+        end
+        return exitSucceed(slice(chunk, chunk.n - (dropped - count) + 1, chunk.n))
+      end)
+      return pump
+    end)
+  end)
+end
+
+--- Holds back the last `n` elements, emitting older ones as later ones
+--- arrive; the held ones are dropped at the end (Stream.ts 12369).
+---@param stream leffect.Stream
+---@param n number
+---@return leffect.Stream
+function Stream.dropRight(stream, n)
+  checkStream(stream, "Stream.dropRight")
+  local count = normalize(n)
+  if count == 0 then
+    return stream
+  end
+  return Stream.transformPull(stream, function(pull)
+    return core.sync(function()
+      local list, first, last = {}, 1, 0
+      local emit
+      emit = flatMap(pull, function(chunk)
+        for i = 1, chunk.n do
+          last = last + 1
+          list[last] = chunk[i]
+        end
+        local toTake = last - first + 1 - count
+        if toTake <= 0 then
+          return emit
+        end
+        local out = { n = toTake }
+        for i = 1, toTake do
+          out[i] = list[first]
+          list[first] = nil
+          first = first + 1
+        end
+        return exitSucceed(out)
+      end)
+      return emit
+    end)
+  end)
+end
+
+---@param stream leffect.Stream
+---@param predicate fun(a: any, i: integer): boolean
+---@return leffect.Stream
+local function dropWhile(stream, predicate)
+  return Stream.transformPull(stream, function(pull)
+    return core.sync(function()
+      local dropping, index = true, 0
+      local filtered
+      filtered = flatMap(pull, function(chunk)
+        for j = 1, chunk.n do
+          index = index + 1
+          if not predicate(chunk[j], index) then
+            dropping = false
+            if j == 1 then
+              return exitSucceed(chunk)
+            end
+            return exitSucceed(slice(chunk, j, chunk.n))
+          end
+        end
+        return filtered
+      end)
+      return suspend(function()
+        if dropping then
+          return filtered
+        end
+        return pull
+      end)
+    end)
+  end)
+end
+
+--- Drops elements while `predicate(a, i)` is true, then emits the rest
+--- without calling it again (Stream.ts 12085).
+---@param stream leffect.Stream
+---@param predicate fun(a: any, i: integer): boolean
+---@return leffect.Stream
+function Stream.dropWhile(stream, predicate)
+  checkStream(stream, "Stream.dropWhile")
+  checkFunction(predicate, "Stream.dropWhile")
+  return dropWhile(stream, predicate)
+end
+
+--- Drops elements up to and including the first for which `predicate(a,
+--- i)` is true (Stream.ts 11900).
+---@param stream leffect.Stream
+---@param predicate fun(a: any, i: integer): boolean
+---@return leffect.Stream
+function Stream.dropUntil(stream, predicate)
+  checkStream(stream, "Stream.dropUntil")
+  checkFunction(predicate, "Stream.dropUntil")
+  return Stream.drop(
+    dropWhile(stream, function(a, i)
+      return not predicate(a, i)
+    end),
+    1
+  )
+end
+
+---@param stream leffect.Stream
+---@param predicate fun(a: any, i: integer): leffect.Effect
+---@return leffect.Stream
+local function dropWhileEffect(stream, predicate)
+  return Stream.transformPull(stream, function(pull)
+    return core.sync(function()
+      local dropping, index = true, 0
+      local filtered
+      filtered = flatMap(pull, function(chunk)
+        local n = chunk.n
+        local function step(j)
+          if j > n then
+            return filtered
+          end
+          index = index + 1
+          return flatMap(predicate(chunk[j], index), function(drop)
+            if drop then
+              return step(j + 1)
+            end
+            dropping = false
+            if j == 1 then
+              return exitSucceed(chunk)
+            end
+            return exitSucceed(slice(chunk, j, n))
+          end)
+        end
+        return step(1)
+      end)
+      return suspend(function()
+        if dropping then
+          return filtered
+        end
+        return pull
+      end)
+    end)
+  end)
+end
+
+--- `dropWhile` with a predicate that returns an effect (Stream.ts 12262).
+---@param stream leffect.Stream
+---@param predicate fun(a: any, i: integer): leffect.Effect
+---@return leffect.Stream
+function Stream.dropWhileEffect(stream, predicate)
+  checkStream(stream, "Stream.dropWhileEffect")
+  checkFunction(predicate, "Stream.dropWhileEffect")
+  return dropWhileEffect(stream, predicate)
+end
+
+--- `dropUntil` with a predicate that returns an effect (Stream.ts 11984).
+---@param stream leffect.Stream
+---@param predicate fun(a: any, i: integer): leffect.Effect
+---@return leffect.Stream
+function Stream.dropUntilEffect(stream, predicate)
+  checkStream(stream, "Stream.dropUntilEffect")
+  checkFunction(predicate, "Stream.dropUntilEffect")
+  return Stream.drop(dropWhileEffect(stream, negateEffect(predicate)), 1)
+end
+
+-- State (§102.4) --------------------------------------------------------------
+
+--- Emits `initial()`, then the state after each element, `f(state, a)`
+--- (Stream.ts 13939). With an empty stream, only `initial()`.
+---@param stream leffect.Stream
+---@param initial fun(): any
+---@param f fun(state: any, a: any): any
+---@return leffect.Stream
+function Stream.scan(stream, initial, f)
+  checkStream(stream, "Stream.scan")
+  checkFunction(initial, "Stream.scan")
+  checkFunction(f, "Stream.scan")
+  local channel = stream.channel
+  return Stream.suspend(function()
+    local seed = initial()
+    local states = Channel.mapAccum(channel, function()
+      return seed
+    end, function(state, chunk)
+      local out = { n = chunk.n }
+      for i = 1, chunk.n do
+        state = f(state, chunk[i])
+        out[i] = state
+      end
+      return { state, { out, n = 1 } }
+    end)
+    return Stream.concat(Stream.succeed(seed), fromChannel(states))
+  end)
+end
+
+--- `scan` with an effectful `f`. Singleton chunks (Stream.ts 14030).
+---@param stream leffect.Stream
+---@param initial fun(): any
+---@param f fun(state: any, a: any): leffect.Effect
+---@return leffect.Stream
+function Stream.scanEffect(stream, initial, f)
+  checkStream(stream, "Stream.scanEffect")
+  checkFunction(initial, "Stream.scanEffect")
+  checkFunction(f, "Stream.scanEffect")
+  local channel = stream.channel
+  return Stream.suspend(function()
+    local states = Channel.scanEffect(Channel.flattenArray(channel), initial(), f)
+    return fromChannel(Channel.map(states, singleton))
+  end)
+end
+
+--- `onHalt` for `mapAccum`: its list as one chunk, or nothing.
+---@param onHalt (fun(state: any): table)?
+---@return (fun(state: any): table)?
+local function chunkOnHalt(onHalt)
+  if onHalt == nil then
+    return nil
+  end
+  return function(state)
+    local chunk, n = asChunk(onHalt(state))
+    if n == 0 then
+      return NO_VALUES
+    end
+    return { chunk, n = 1 }
+  end
+end
+
+--- `f(state, a)` returns `{ state2, values }`, and the values, a list, are
+--- emitted. `options.onHalt(state)` returns a list emitted when the stream
+--- ends or fails, before the failure (Stream.ts 13348).
+---@param stream leffect.Stream
+---@param initial fun(): any
+---@param f fun(state: any, a: any): table
+---@param options { onHalt: (fun(state: any): table)? }?
+---@return leffect.Stream
+function Stream.mapAccum(stream, initial, f, options)
+  checkStream(stream, "Stream.mapAccum")
+  checkFunction(initial, "Stream.mapAccum")
+  checkFunction(f, "Stream.mapAccum")
+  checkOptions(options, "Stream.mapAccum")
+  return fromChannel(Channel.mapAccum(stream.channel, initial, function(state, chunk)
+    local acc, k = {}, 0
+    for i = 1, chunk.n do
+      local pair = f(state, chunk[i])
+      state = pair[1]
+      local values = pair[2]
+      for j = 1, lengthOf(values) do
+        k = k + 1
+        acc[k] = values[j]
+      end
+    end
+    if k == 0 then
+      return { state, NO_VALUES }
+    end
+    acc.n = k
+    return { state, { acc, n = 1 } }
+  end, chunkOnHalt(options and options.onHalt)))
+end
+
+--- `mapAccum` with an effectful `f`; `onHalt` stays plain (Stream.ts 13625).
+---@param stream leffect.Stream
+---@param initial fun(): any
+---@param f fun(state: any, a: any): leffect.Effect
+---@param options { onHalt: (fun(state: any): table)? }?
+---@return leffect.Stream
+function Stream.mapAccumEffect(stream, initial, f, options)
+  checkStream(stream, "Stream.mapAccumEffect")
+  checkFunction(initial, "Stream.mapAccumEffect")
+  checkFunction(f, "Stream.mapAccumEffect")
+  checkOptions(options, "Stream.mapAccumEffect")
+  local elements = Channel.flattenArray(stream.channel)
+  return fromChannel(Channel.mapAccum(elements, initial, function(state, a)
+    return map(f(state, a), function(pair)
+      local chunk, n = asChunk(pair[2])
+      if n == 0 then
+        return { pair[1], NO_VALUES }
+      end
+      return { pair[1], { chunk, n = 1 } }
+    end)
+  end, chunkOnHalt(options and options.onHalt)))
+end
+
+--- Drops each element for which `f(next, last)` is true, `last` being the
+--- last element emitted. The first is always emitted (Stream.ts 16695).
+---@param stream leffect.Stream
+---@param f fun(next: any, last: any): boolean
+---@return leffect.Stream
+function Stream.changesWith(stream, f)
+  checkStream(stream, "Stream.changesWith")
+  checkFunction(f, "Stream.changesWith")
+  return Stream.transformPull(stream, function(pull)
+    return core.sync(function()
+      local first, last = true, nil
+      local loop
+      loop = flatMap(pull, function(chunk)
+        local out, k, i = {}, 0, 1
+        if first then
+          first = false
+          last = chunk[1]
+          i = 2
+          k = 1
+          out[1] = last
+        end
+        for j = i, chunk.n do
+          local a = chunk[j]
+          if not f(a, last) then
+            last = a
+            k = k + 1
+            out[k] = a
+          end
+        end
+        if k == 0 then
+          return loop
+        end
+        out.n = k
+        return exitSucceed(out)
+      end)
+      return loop
+    end)
+  end)
+end
+
+--- `changesWith` with `Equal.equals` (Stream.ts 16669).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.changes(stream)
+  checkStream(stream, "Stream.changes")
+  return Stream.changesWith(stream, Equal.equals)
+end
+
+--- Emits `{ a, i }`, with `i` from 1 (Stream.ts 5707).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.zipWithIndex(stream)
+  checkStream(stream, "Stream.zipWithIndex")
+  return Stream.map(stream, function(a, i)
+    return { a, i }
+  end)
+end
+
+-- Chunks (§102.5) -------------------------------------------------------------
+
+--- Emits each chunk as an element (Stream.ts 12473).
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.chunks(stream)
+  checkStream(stream, "Stream.chunks")
+  return fromChannel(Channel.map(stream.channel, singleton))
+end
+
+--- Regroups the elements into chunks of `normalizeNonEmpty(size)`. At the
+--- end, or before a failure, it emits the partial chunk (Stream.ts 12508).
+---@param stream leffect.Stream
+---@param size number
+---@return leffect.Stream
+function Stream.rechunk(stream, size)
+  checkStream(stream, "Stream.rechunk")
+  local target = normalizeNonEmpty(size)
+  return Stream.transformPull(stream, function(pull)
+    return core.sync(function()
+      local buffer, k = {}, 0
+      local current, index = nil, 0
+      local halted
+      local loop
+      loop = suspend(function()
+        if halted then
+          return exitFailCause(halted)
+        elseif current == nil then
+          return flatMap(pull, function(chunk)
+            if k == 0 and chunk.n == target then
+              return exitSucceed(chunk)
+            elseif k + chunk.n < target then
+              for i = 1, chunk.n do
+                k = k + 1
+                buffer[k] = chunk[i]
+              end
+              return loop
+            end
+            current = chunk
+            return loop
+          end)
+        end
+        while index < current.n do
+          index = index + 1
+          k = k + 1
+          buffer[k] = current[index]
+          if k == target then
+            local out = buffer
+            out.n = k
+            buffer, k = {}, 0
+            return exitSucceed(out)
+          end
+        end
+        current, index = nil, 0
+        return loop
+      end)
+      return core.catchCause(loop, function(cause)
+        if k == 0 then
+          return exitFailCause(cause)
+        end
+        local out = buffer
+        out.n = k
+        buffer, k = {}, 0
+        halted = cause
+        return exitSucceed(out)
+      end)
+    end)
+  end)
+end
+
+--- `chunks(rechunk(stream, n))`: lists of `n` elements; the last may be
+--- shorter (Stream.ts 14681).
+---@param stream leffect.Stream
+---@param n number
+---@return leffect.Stream
+function Stream.grouped(stream, n)
+  checkStream(stream, "Stream.grouped")
+  return Stream.chunks(Stream.rechunk(stream, n))
+end
+
+-- Text (§102.6) ---------------------------------------------------------------
+
+--- Splits strings into lines, removing `"\n"`, `"\r\n"` and a lone `"\r"`,
+--- and carrying a partial line across elements and chunks (Channel.ts 9101).
+--- A final terminator adds no empty line; on a failure, the partial line is
+--- dropped.
+---@param stream leffect.Stream
+---@return leffect.Stream
+function Stream.splitLines(stream)
+  checkStream(stream, "Stream.splitLines")
+  return Stream.transformPull(stream, function(pull)
+    return core.sync(function()
+      local builder = ""
+      local midCRLF = false
+      local ended, endValue = false, nil
+
+      local function splitChunk(chunk)
+        local out, k = {}, 0
+        local function pushLine(segment)
+          k = k + 1
+          if #builder == 0 then
+            out[k] = segment
+          else
+            out[k] = builder .. segment
+            builder = ""
+          end
+        end
+        for i = 1, chunk.n do
+          local str = chunk[i]
+          local len = #str
+          if len ~= 0 then
+            local from = 1
+            local cr = find(str, "\r", 1, true)
+            local lf = find(str, "\n", 1, true)
+            if midCRLF then
+              if lf == 1 then
+                from = 2
+                lf = find(str, "\n", from, true)
+              end
+              midCRLF = false
+            end
+            while cr or lf do
+              if not cr or (lf and lf < cr) then
+                pushLine(sub(str, from, lf - 1))
+                from = lf + 1
+                lf = find(str, "\n", from, true)
+              else
+                pushLine(sub(str, from, cr - 1))
+                if len == cr then
+                  midCRLF = true
+                  from = len + 1
+                  cr = nil
+                else
+                  if lf == cr + 1 then
+                    from = cr + 2
+                  else
+                    from = cr + 1
+                  end
+                  cr = find(str, "\r", from, true)
+                  lf = find(str, "\n", from, true)
+                end
+              end
+            end
+            builder = builder .. sub(str, from)
+          end
+        end
+        if k == 0 then
+          return nil
+        end
+        out.n = k
+        return out
+      end
+
+      local pullOrFlush
+      local function onChunk(chunk)
+        local lines = splitChunk(chunk)
+        if lines then
+          return exitSucceed(lines)
+        end
+        return pullOrFlush
+      end
+      local function onDone(leftover)
+        ended, endValue = true, leftover
+        if #builder > 0 then
+          local last = builder
+          builder = ""
+          midCRLF = false
+          return exitSucceed({ last, n = 1 })
+        end
+        return Cause.done(leftover)
+      end
+      pullOrFlush = suspend(function()
+        if ended then
+          return Cause.done(endValue)
+        end
+        return Channel.matchPull(pull, onChunk, exitFailCause, onDone)
+      end)
+      return pullOrFlush
+    end)
+  end)
+end
+
+-- Sequencing (§103.1) ---------------------------------------------------------
+
+---@param stream leffect.Stream
+---@param name string
+local function checkResult(stream, name)
+  if getmetatable(stream) ~= StreamMT then
+    error(name .. ": expected a function that returns a stream, got " .. describe(stream), 0)
+  end
+end
+
+---@param channel leffect.Channel
+---@return leffect.Channel
+local function channelOf(channel)
+  return channel
+end
+
+--- Emits `stream`'s elements, then `that`'s. `stream`'s finalizers run before
+--- `that` starts (Stream.ts 3941).
+---@param stream leffect.Stream
+---@param that leffect.Stream
+---@return leffect.Stream
+function Stream.concat(stream, that)
+  checkStream(stream, "Stream.concat")
+  checkStream(that, "Stream.concat")
+  local channels = Channel.fromPull(core.sync(function()
+    local stack, top = { that, stream }, 2
+    return suspend(function()
+      while top > 0 do
+        local s = stack[top]
+        stack[top] = nil
+        top = top - 1
+        local parts = concatParts[s]
+        if parts then
+          stack[top + 1], stack[top + 2] = parts[2], parts[1]
+          top = top + 2
+        else
+          local evaluate = suspended[s]
+          if evaluate == nil then
+            return exitSucceed(s.channel)
+          end
+          local ok, result = xpcall(function()
+            local inner = evaluate()
+            checkResult(inner, "Stream.suspend")
+            return inner
+          end, runtime.captureDefect)
+          if not ok then
+            result = Stream.failCause(runtime.defectCause(result))
+          end
+          top = top + 1
+          stack[top] = result
+          return exitSucceed(Channel.empty)
+        end
+      end
+      return Cause.done()
+    end)
+  end))
+  local concatenated = fromChannel(Channel.flatMapSequential(channels, channelOf))
+  concatParts[concatenated] = { stream, that }
+  return concatenated
+end
+
+--- Runs `f(a)`'s stream for each element, one after the other (Stream.ts
+--- 593). Each inner stream runs in a scope of its own, closed when it ends.
+---@param stream leffect.Stream
+---@param f fun(a: any): leffect.Stream
+---@param options { concurrency: (number|"unbounded")?, bufferSize: integer? }?
+---@return leffect.Stream
+function Stream.flatMap(stream, f, options)
+  checkStream(stream, "Stream.flatMap")
+  checkFunction(f, "Stream.flatMap")
+  checkOptions(options, "Stream.flatMap")
+  local elements = Channel.flattenArray(stream.channel)
+  return fromChannel(Channel.flatMapSequential(elements, function(a)
+    local inner = f(a)
+    if getmetatable(inner) ~= StreamMT then
+      error("Stream.flatMap: expected a function that returns a stream, got " .. describe(inner), 0)
+    end
+    return inner.channel
+  end))
 end
 
 -- Hooks (§103.2) --------------------------------------------------------------
@@ -1142,6 +2270,84 @@ function Stream.ensuring(stream, effect)
   end))
 end
 
+-- Errors (§103.3) -------------------------------------------------------------
+
+--- On a failure, any cause but a Done, goes on with `f(cause)`'s stream. The
+--- output so far is kept; the failing part's scope closes first (Stream.ts
+--- 7614).
+---@param stream leffect.Stream
+---@param f fun(cause: leffect.Cause): leffect.Stream
+---@return leffect.Stream
+function Stream.catchCause(stream, f)
+  checkStream(stream, "Stream.catchCause")
+  checkFunction(f, "Stream.catchCause")
+  return fromChannel(Channel.catchCause(stream.channel, function(cause)
+    local next = f(cause)
+    if getmetatable(next) ~= StreamMT then
+      error(
+        "Stream.catchCause: expected a function that returns a stream, got " .. describe(next),
+        0
+      )
+    end
+    return next.channel
+  end))
+end
+
+--- On a failure with an error, where `Effect.catchAll` would catch it, goes
+--- on with `f(error)`'s stream. v4 names it `catch` (decision 169).
+---@param stream leffect.Stream
+---@param f fun(err: any): leffect.Stream
+---@return leffect.Stream
+function Stream.catchAll(stream, f)
+  checkStream(stream, "Stream.catchAll")
+  checkFunction(f, "Stream.catchAll")
+  return Stream.catchCause(stream, function(cause)
+    local found, value = Cause.findRecoverableError(cause)
+    if found then
+      return f(value)
+    end
+    return Stream.failCause(value)
+  end)
+end
+
+--- Maps the stream's errors with `f`; a Done stays as it is (Channel.ts
+--- 8012).
+---@param stream leffect.Stream
+---@param f fun(err: any): any
+---@return leffect.Stream
+function Stream.mapError(stream, f)
+  checkStream(stream, "Stream.mapError")
+  checkFunction(f, "Stream.mapError")
+  local function mapOne(err)
+    if Cause.isDone(err) then
+      return err
+    end
+    return f(err)
+  end
+  return fromChannel(Channel.transformPull(stream.channel, function(pull)
+    return exitSucceed(EffectExtra.mapError(pull, mapOne))
+  end))
+end
+
+--- On a failure with an error, runs `f(error)`, an effect, then fails with
+--- the same cause (Channel.ts 6439).
+---@param stream leffect.Stream
+---@param f fun(err: any): leffect.Effect
+---@return leffect.Stream
+function Stream.tapError(stream, f)
+  checkStream(stream, "Stream.tapError")
+  checkFunction(f, "Stream.tapError")
+  local function tapOne(err)
+    if Cause.isDone(err) then
+      return exitVoid
+    end
+    return core.asVoid(f(err))
+  end
+  return fromChannel(Channel.transformPull(stream.channel, function(pull)
+    return exitSucceed(EffectExtra.tapError(pull, tapOne))
+  end))
+end
+
 -- Methods ---------------------------------------------------------------------
 
 for _, name in ipairs({
@@ -1164,12 +2370,52 @@ for _, name in ipairs({
   "transformPull",
   "transformPullBracket",
   "map",
+  "as",
+  "mapBoth",
   "mapArray",
+  "mapArrayEffect",
+  "mapEffect",
+  "flattenEffect",
+  "tap",
+  "tapBoth",
+  "drain",
+  "result",
+  "filter",
+  "filterMap",
+  "filterEffect",
+  "filterMapEffect",
   "take",
+  "takeRight",
   "takeUntil",
+  "takeUntilEffect",
+  "takeWhile",
+  "takeWhileEffect",
+  "drop",
+  "dropRight",
+  "dropUntil",
+  "dropUntilEffect",
+  "dropWhile",
+  "dropWhileEffect",
+  "scan",
+  "scanEffect",
+  "mapAccum",
+  "mapAccumEffect",
+  "changes",
+  "changesWith",
+  "zipWithIndex",
+  "chunks",
+  "rechunk",
+  "grouped",
+  "splitLines",
+  "concat",
+  "flatMap",
   "onExit",
   "onError",
   "ensuring",
+  "catchCause",
+  "catchAll",
+  "mapError",
+  "tapError",
 }) do
   methods[name] = Stream[name]
 end
