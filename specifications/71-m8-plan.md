@@ -140,8 +140,8 @@ checks on the parsers and the overloads, and the rock smoke test.
 ## 73. M8 decisions taken on the user's behalf (2026-12-02)
 
 The user chose M8: "Option and Result for M8. Also if Logging is small enough
-include it else logging is M9." These choices were made here, and wait for
-approval.
+include it else logging is M9." These choices were made here. On
+2026-12-02 the user approved them: "Approved."
 
 100. **Option and Result are data, not effects** (§66.1), as in 4.1.5. v3
     ran them; v4 doesn't, and dies on them, and so does Leffect.

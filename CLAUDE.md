@@ -148,8 +148,8 @@ specifications/     -- the runtime design, one file per topic
     runtime, Schedule, `repeat_`, `retry` and `schedule`, and the M7 spec
     list. The user approved it on 2026-12-01.
   - Part VIII (files `66`–`71`) covers M8: Option, Result, and the
-    functions that waited for them, and the M8 spec list. It waits for
-    approval.
+    functions that waited for them, and the M8 spec list. The user
+    approved it on 2026-12-02.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of
