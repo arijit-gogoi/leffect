@@ -196,7 +196,9 @@ v4's name, without its `annotation`, which has nothing to annotate.
   Another Die gives `toResponseOrElseDefect(defect, 500)` and stays. An
   Interrupt gives 499 for a client abort, else 503, and stays only
   while no Fail or Die came before it. The last Fail or Die wins. It
-  returns the response and the cause to report.
+  returns an effect of the response and the cause to report, as v4's
+  does, since a respondable's response is an effect, and the effect
+  reads the abort flag from the request's state.
 - `causeResponseStripped(cause)` takes the last Die whose defect is a
   response, else 500, and returns it with the rest of the cause, an
   Option. It ignores Fail reasons, as in v4.

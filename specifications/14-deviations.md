@@ -219,7 +219,7 @@ Everything else follows 4.1.5:
   - FiberHandle, FiberMap and FiberSet;
   - Pool, RcRef, RcMap, ScopedRef, Cache and LayerMap.
 
-  M12 adds SubscriptionRef below the cut line (§107.9), with private
+  M12 adds SubscriptionRef in a later batch (§107.9), with private
   versions of RcRef and RcMap for `share` and `groupBy` (§107.6). M13
   builds the Tx modules (§112).
 - **Custom PubSub buffers and strategies (M4):** v4's `PubSub.make` accepts
