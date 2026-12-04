@@ -95,7 +95,9 @@ build = {
     ["leffect.synchronizedref"] = "src/leffect/synchronizedref.lua",
     ["leffect.take"] = "src/leffect/take.lua",
     ["leffect.tracer"] = "src/leffect/tracer.lua",
+    ["leffect.txdeferred"] = "src/leffect/txdeferred.lua",
     ["leffect.txref"] = "src/leffect/txref.lua",
+    ["leffect.txsemaphore"] = "src/leffect/txsemaphore.lua",
     ["leffect.waitlist"] = "src/leffect/waitlist.lua",
   },
 }
