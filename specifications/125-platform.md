@@ -106,9 +106,11 @@ The rules of §99.7 and §112.6 hold, with these points:
   positions, inode and device numbers, block counts. A Lua number is
   exact up to 2^53, on LuaJIT and on Lua 5.4 alike (CLAUDE.md forbids
   integer-only APIs), so a file position past 8 PiB is out of reach.
-  ByteSize holds whole numbers from 0 to 2^53 - 1 (§126.3). IPv6
-  addresses, which v4 holds in bigints, are eight 16-bit numbers
-  (§132).
+  ByteSize holds whole numbers from 0 to 2^53 - 1 (§126.3). The net
+  modules need no bigint: v4 holds an IPv6 address in four unsigned
+  32-bit words, which numbers hold exactly, and its one bigint,
+  `IpNetwork.addressCount`, is a power of two, which a number holds
+  exactly too (§132).
 - **Dates are milliseconds** (decision 209). Leffect has no DateTime
   module. Where v4 has a `Date` or a `DateTime.Utc`, Leffect has the
   milliseconds since the Unix epoch, UTC, as a number, as
