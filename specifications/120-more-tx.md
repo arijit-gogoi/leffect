@@ -4,8 +4,8 @@ Part XIII (M13) of the [Leffect specifications](README.md).
 
 ## 120. Below the cut line
 
-121 names in four groups (§112.2). The build does them after the core,
-in this order (§123). The semantics follow v4: each row cites its line.
+121 names in four groups (§112.2). The user kept all four. The build
+does them after the core, in this order (§123). The semantics follow v4: each row cites its line.
 `m13-more.out` covers groups A to C, and `m13-txhash.out` covers group D
 (§122).
 

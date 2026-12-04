@@ -213,7 +213,7 @@ specifications/     -- the runtime design, one file per topic
     The user approved it on 2026-12-02.
   - Part XIII (files `112`–`122`) covers M13: transactions, TxRef and
     the Tx modules, HashMap and HashSet, the cut-line groups, and the M13
-    spec list. Drafted 2026-12-04; not approved yet.
+    spec list. The user approved it on 2026-12-04.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of
