@@ -114,8 +114,8 @@ behalf.
 Part V designs M5: structural equality and hashing. It follows 4.1.5's
 `Equal.ts` and `Hash.ts`, with `internal/equal.ts` and `internal/hash.ts`.
 Neither imports anything from the runtime, so M5 depends on no earlier Part.
-Cause, Exit, `Cause.Done` and Context then get their own equality. §14 lists the deviations, and §50 the decisions taken on the user's
-behalf.
+Cause, Exit, `Cause.Done` and Context then get their own equality. §14
+lists the deviations, and §50 the decisions taken on the user's behalf.
 
 | File | Sections |
 |---|---|
