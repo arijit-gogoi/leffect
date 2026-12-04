@@ -87,6 +87,11 @@ so each section designs them as well: FileSystem's 32 members, File's
 doesn't port them one for one: §137 maps each to a luv layer, or leaves
 it out. §138 lists every name left out, with its reason.
 
+M14 builds 708 of the 749 names, and 11 of the 12. It leaves out 4
+of ByteSize, 7 of Socket and 30 of HTTP, and Runtime's
+`InterruptExitCode`. 43 of the 123 Node names get a luv counterpart
+(§138).
+
 ### 125.4 Lua values
 
 The rules of §99.7 and §112.6 hold, with these points:
@@ -191,7 +196,10 @@ The named modules import modules that Leffect lacks. M14 settles each
   (decision 211).
 - **Not added:** Config, ConfigProvider, ErrorReporter, Metric, the
   persistence modules (CircuitBreaker, RateLimiter), crypto, TLS and
-  zlib. The names that need them are left out (§138).
+  zlib. The names that need Config, TLS or zlib are left out (§138).
+  HttpClient's rate limiter and circuit breaker take any table with
+  v4's methods (§134.1), and v4's `ErrorReporter.ignore` marks are
+  dropped, since Leffect has no reporters (§138.1).
 
 ## 126. PlatformError, Redacted, ByteSize and Runtime
 
