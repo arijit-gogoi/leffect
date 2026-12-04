@@ -366,3 +366,229 @@ resolved once:
   247).
 - **`HttpServerRequest.upgradeChannel`**: it returns a Channel, which
   stays internal (§125.6). `upgrade` covers it.
+
+## 136. The router and multipart bodies
+
+The router and the multipart modules have 51 names. 48 are built: the
+3 left out are `HttpRouter.toWebHandler`, and `Multipart.makeChannel`
+and `collectUint8Array`, which take or return a Channel (§136.4).
+
+| Module | Names | Built |
+|---|---|---|
+| `HttpRouter` | 23 | 22 |
+| `FindMyWay` | 2 | 2 |
+| `Multipart` | 23 | 21 |
+| `MultipartParser` | 3 | 3 |
+
+### 136.1 HttpRouter
+
+`leffect.http.httprouter`, exported as `HttpRouter`, follows
+`http/HttpRouter.ts`. 22 of its 23 names are built. `HttpRouter` is the
+service key, named `effect/http/HttpRouter`. A router holds one
+FindMyWay tree (§136.2) and a set of global middleware. Routes and
+middleware register themselves while the app's layer is built, and
+the router then answers each request.
+
+A route is a table: `method`, `path`, `handler` (an effect of a
+response), `uninterruptible`, `redactedParams` and `prefix` (an
+Option). `route(method, path, handler, options)` makes one: a handler
+may be a response, an effect, or a function of the request. Method
+`"*"` registers the route for FindMyWay's 35 methods. A path that ends
+in `/*` also gets a fallback at the path without it, so `/x/*` answers
+`/x`, as in v4.
+
+For each request the router:
+1. finds the route for the method and the URL; a HEAD that finds none
+   tries GET, and a GET never tries HEAD;
+2. without a route, fails with a RouteNotFound, a 404, whose
+   description is `path parameter is longer than maxParamLength (N)`
+   when a parameter was too long: `RouteNotFound (GET /u/abcd): path
+   parameter is longer than maxParamLength (3)`;
+3. cuts a prefixed route's prefix from the request's `url`, by
+   segments;
+4. provides `ParsedSearchParams` and `RouteContext`, named
+   `effect/http/HttpRouter/RouteContext`, which holds `{ route, params
+   }`, and records the redacted path for the logger;
+5. sets the span attribute `http.route` when the tracer isn't the
+   native one and the parent span is sampled;
+6. runs the handler interruptible, unless the route is
+   `uninterruptible`, as in v4.
+
+The names:
+- `make`, which reads `RouterConfig` once. `RouterConfig` is the
+  reference named `effect/http/HttpRouter/RouterConfig`, holding
+  FindMyWay's options.
+- `add(method, path, handler, options)`, `addAll(routes, options)` and
+  `use(f)` are layers that register routes. A duplicate or bad pattern
+  dies when the layer is built: `Method 'GET' already declared for
+  route '/dup'`. `layer` is a fresh router for each build, and
+  `toHttpEffect(appLayer)` builds the app and returns its handler.
+- `prefixPath(path, prefix)` and `prefixRoute(route, prefix)` prefix as
+  v4 does, one trailing `/` of the prefix removed; a router's
+  `prefixed(prefix)` member registers its routes under the prefix,
+  outer prefixes first.
+- `middleware(fn, options)` makes route middleware: a value whose
+  `layer` publishes `fn` under its own key, and which applies to the
+  routes registered where that layer is provided. Later layers wrap
+  earlier ones, as in v4. v4 reads the stacks in the order the
+  context's keys were added, so Leffect's Context keeps that order
+  (decision 232, a change to M3's `context.lua`). `combine` joins two
+  middleware values. With `{ global = true }`, the middleware wraps the
+  whole handler, the matching included, so it runs for 404s too; the
+  first added is the outermost.
+- `cors(options)` is `HttpMiddleware.cors` as global middleware, so it
+  answers a preflight before routing. `disableLogger` is route
+  middleware that turns the logger off. `provideRequest(layer)` builds
+  the layer once, when the router is built, and provides its services
+  to the routes.
+- `serve(appLayer, options)` serves the app through HttpServer, with
+  `HttpMiddleware.logger` outermost unless `disableLogger`, a
+  `routerConfig` that replaces the whole config, and the address logged
+  unless `disableListenLog`.
+- `params`, an effect of the matched route's params; it dies outside a
+  route. `schemaPathParams(schema)` decodes them, and
+  `schemaParams(schema)` decodes the query's parameters and the path's
+  together, a path parameter winning. `schemaJson(schema)` decodes `{
+  method, url, headers, cookies, pathParams, searchParams, body }`, and
+  `schemaNoBody(schema)` the same without `body`.
+- `RouteContext` and `RouterConfig`, above.
+
+### 136.2 FindMyWay
+
+`leffect.http.findmyway`, exported as `FindMyWay`, ports the copy of
+find-my-way that v4 carries (MIT): a radix tree for each method.
+Both names are built.
+
+- `make(config)` returns a router with `on(method, path, handler)`,
+  `all(path, handler)`, `find(method, path)` and `has(method, path)`.
+  The defaults are `ignoreTrailingSlash`, `ignoreDuplicateSlashes`,
+  `useSemicolonDelimiter` and `decodeStaticPath` true, `caseSensitive`
+  false and `maxParamLength` 100. v4 lets a key set to `undefined`
+  override a default; a Lua table can't hold nil, so an absent key
+  gives the default.
+- `strictConfig` is v4's: `caseSensitive` true, and
+  `ignoreTrailingSlash`, `ignoreDuplicateSlashes`,
+  `useSemicolonDelimiter` and `decodeStaticPath` false.
+- `find` returns `{ handler, params, searchParams }`, or nil. `params`
+  maps each parameter name to its decoded value, the wildcard under
+  `"*"`. `searchParams` is the query, read as v4's fast query parser
+  reads it: pairs split on `&`, `+` read as a space, a key without `=`
+  given `""`, a repeated key giving a list, and a bad escape kept as
+  it is.
+- `has` ignores the root's `/`, as v4's does, so `has("GET", "/m")` is
+  false for a route `/m`. HttpRouter doesn't use it.
+
+Registration follows v4's rules: an optional `/:name?` only at the
+end, registered with and without the parameter; `::` for a literal
+`:`; a `*` only as the last character; a parameter name ending at `(`,
+`-`, `.` or `/`; the duplicate check on the pattern without parameter
+names, so `/u/:id` and `/u/:name` clash; and v4's messages: `Optional
+Parameter needs to be the last parameter of the path`, `Wildcard must
+be the last character in the route`, `Method 'GET' already declared
+for route '/u/:'` and `Invalid regexp expression in "path"`.
+
+Matching follows v4's rules: the static store, the single-parameter
+store, then the tree walk with backtracking, the precedence static,
+then constrained parameter (the longer static suffix first), then plain
+parameter, then wildcard; `http://host` and `https://host` cut from the
+front of a path; the path cut at `?`, `#` and, by default, `;`;
+percent-decoding by `decodeURI` rules, with a parameter decoded once
+more when it holds an escaped reserved character, and a bad escape
+making the whole lookup miss; and `maxParamLength` counted in UTF-16
+units of the decoded value, as JS counts it (decision 229).
+
+Three parts of FindMyWay rest on JS's regular expressions, which Lua
+lacks:
+- **Constraints.** v4's `/:id(\d+)` takes a JS regex. Leffect takes a
+  Lua pattern, as M11's `isPattern` does: `/:id(%d+)`. The pattern must
+  match the whole decoded value; its own captures don't assign
+  parameters, where v4's extra groups shift them. The closing
+  parenthesis is found skipping the character after `%`, as v4 skips
+  the one after `\` (decision 230).
+- **Segments with several parts.** v4 compiles a segment such as
+  `/:from-:to` or `/:name.png` to a regex. Leffect matches the same
+  forms with a private matcher that keeps the regex's meaning: the
+  first plain parameter takes as little as it can, a later plain
+  parameter takes the separator before it or a run without that
+  separator, and no parameter takes a line feed, a carriage return,
+  U+2028 or U+2029, as JS's `.` doesn't. `/a-b-c` gives `from = "a-b"`
+  and `to = "c"`, as in v4.
+- **Case.** v4 lower-cases with JS's `toLowerCase`, which knows
+  Unicode. Leffect lower-cases ASCII only (decision 231), so a route
+  `/café` doesn't match `/CAFÉ`.
+
+### 136.3 Multipart and MultipartParser
+
+`leffect.http.multipart`, exported as `Multipart`, follows
+`http/Multipart.ts`. 21 of its 23 names are built. A part is one of:
+- a field, `{ _tag = "Field", key, contentType, value }`, its value
+  the text of its bytes;
+- a file, `{ _tag = "File", key, name, contentType, content,
+  contentEffect }`, where `content` is a stream of byte strings and
+  `contentEffect` the whole content, both reading the same body;
+- a persisted file, `{ _tag = "PersistedFile", key, name, contentType,
+  path }`, saved to a temporary file.
+
+Each holds the key `TypeId`, `~effect/http/Multipart`.
+- `isPart`, `isStreamPart`, `isField`, `isFile` (a streamed file only)
+  and `isPersistedFile`.
+- `MultipartError{ reason }`, whose message is the reason's tag:
+  `FileTooLarge`, `FieldTooLarge`, `BodyTooLarge` or `TooManyParts`,
+  each a 413, `InternalError`, a 500, or `Parse`, a 400.
+  `MultipartErrorReason{ _tag, cause }` has the message `""`.
+  `isMultipartError`.
+- The references `MaxParts` (`effect/http/Multipart/MaxParts`, nil for
+  no limit), `MaxFieldSize` (`effect/http/Multipart/MaxFieldSize`,
+  10 MiB), `MaxFileSize` (`effect/http/Multipart/MaxFileSize`, which
+  counts every byte of every part, its headers included, as in v4) and
+  `FieldMimeTypes` (`effect/http/Multipart/FieldMimeTypes`: a part
+  whose content type holds one of them is a field).
+  `limitsServices(options)` gives a context with the limits that are
+  set, `maxTotalSize` going to `HttpIncomingMessage.MaxBodySize`, and
+  `makeConfig(headers)` reads them into the parser's config.
+- `toPersisted(stream, writeFile)` saves the files of a stream of
+  parts to a temporary directory that its scope removes, and returns a
+  table: a field's first value is a string, a second makes a list, and
+  files go in lists. A file named `""` is skipped. A file's name is the
+  last 128 bytes of its base name, without splitting a character, or
+  `file`, and a name used before in the same call gets `0-`, `1-` and
+  so on in front.
+- The schemas: `PersistedFileSchema`, which accepts persisted files and
+  is built with `Schema.declare`; `FilesSchema`, a list of them; and
+  `SingleFileSchema`, a list of exactly one, decoded to the file.
+  `schemaPersisted(schema)` decodes a persisted table, and
+  `schemaJson(schema, field)` parses one field's JSON (§133.1) and
+  decodes it, failing with v4's `Expected a valid JSON string` at the
+  field's path when the field isn't JSON (decision 238).
+
+`leffect.http.multipartparser`, exported as `MultipartParser`, follows
+`http/MultipartParser.ts`. All 3 names are built.
+- `make(config)` returns a parser with `write(chunk)` and `end()`. It
+  reports through `onField(info, value)`, `onFile(info)`, which returns
+  a function that takes the file's chunks and then nil, `onError(error)`
+  and `onDone()`. `info` holds `name`, `filename`, `contentType`,
+  `contentTypeParameters`, `contentDisposition`,
+  `contentDispositionParameters` and `headers`. The errors are
+  `InvalidBoundary`, `BadHeaders`, `InvalidDisposition`,
+  `ReachedLimit` (with `limit` `MaxParts`, `MaxTotalSize`,
+  `MaxPartSize` or `MaxFieldSize`) and `EndNotReached`. The limits
+  default as in v4: none, except a field's 1 MiB.
+- `defaultIsFile(info)`: a part with a filename, `""` included, or with
+  the content type `application/octet-stream`.
+- `decodeField(info, bytes)` gives the field's text. Every charset is
+  read as UTF-8, the bytes kept as they are (§125.4); v4 decodes the
+  charsets `TextDecoder` knows, and reads only an unknown one as UTF-8.
+
+The parser ports v4's `internal/multipart.ts`, with its boundary
+search, its header parser and its limits. v4 reads `content-type` and
+`content-disposition` with Unicode regular expressions; Leffect reads
+them with a scanner for the same grammar, RFC 7230's tokens and quoted
+strings, and RFC 8187's extended values.
+
+### 136.4 Left out
+
+- **`HttpRouter.toWebHandler`**: it returns a Web handler.
+- **`Multipart.makeChannel` and `collectUint8Array`**: they return and
+  take Channels, which stay internal (§125.6). `Multipart` builds its
+  streams of parts from MultipartParser directly, and a file's
+  `contentEffect` covers `collectUint8Array`.
