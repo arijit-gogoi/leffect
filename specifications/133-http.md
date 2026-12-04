@@ -232,8 +232,8 @@ request and a client response share its fields: `headers`,
 `arrayBuffer` (the body's bytes, a string) and `stream`.
 
 - `MaxBodySize` is a reference, key
-  `effect/http/HttpIncomingMessage/MaxBodySize`, holding an Option of a
-  ByteSize, None by default.
+  `effect/http/HttpIncomingMessage/MaxBodySize`, holding a ByteSize, or
+  nil for no limit, the default, as v4's holds `undefined`.
 - `schemaBodyJson`, `schemaBodyUrlParams` and `schemaHeaders` decode a
   message with a schema (§133.1), and `inspect` writes a message with
   its headers redacted.
