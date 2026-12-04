@@ -135,7 +135,9 @@ redacted.
 
 Text is UTF-8 bytes. The quotes U+2018 to U+201B, the C1 controls and
 U+2028 and U+2029 are matched as their UTF-8 sequences. **Indexes in
-messages count from 1** (decision 221): the first argument is
-`Argument 1`, and the first text part is `template part 1`, where v4
-counts from 0. A Lua string always has a value, so v4's
-`InvalidEscape` for an undefined template part can't occur.
+messages count from 1** (decision 221), as Schema's paths do (decision
+147): a message names a word or a text part by its place in its Lua
+list. So `Argument 1` is the first word given to `join`, the program,
+and `template part 1` is the first text part, where v4 counts both
+from 0. A Lua string always has a value, so v4's `InvalidEscape` for
+an undefined template part can't occur.

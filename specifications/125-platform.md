@@ -112,8 +112,9 @@ The rules of §99.7 and §112.6 hold, with these points:
 - **Dates are milliseconds** (decision 209). Leffect has no DateTime
   module. Where v4 has a `Date` or a `DateTime.Utc`, Leffect has the
   milliseconds since the Unix epoch, UTC, as a number, as
-  `Clock.currentTimeMillis` gives (§51). A fraction of a millisecond
-  stays: luv's file times have nanoseconds.
+  `Clock.currentTimeMillis` gives (§51). It is a whole number, as a JS
+  `Date` is: luv's file times have nanoseconds, and Leffect drops the
+  fraction of a millisecond, as Node's `Date` values drop it.
 - **Errors are tagged tables** with a `message` field, as
   `Cause.TimeoutError` is (§2). v4's error classes are constructors
   that take v4's fields. Each guard, such as `isPlatformError`, tests the

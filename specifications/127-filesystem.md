@@ -57,7 +57,7 @@ adds the other six, as v4's `make` does (lines 567 to 648):
 | `makeTempFile(options)` | Makes a temporary directory as above, then an empty file in it named by 12 random hex digits and `suffix` (lines 486 to 495). It returns the file's path. |
 | `makeTempFileScoped(options)` | The same, and removes the file's directory when the scope closes. |
 | `open(path, options)` | Opens a `File` (§127.4) in the current scope, which closes it. `flag` is one of `r`, `r+`, `w`, `wx`, `w+`, `wx+`, `a`, `ax`, `a+`, `ax+` (default `r`). `mode` applies when the file is made. `noFollow` refuses a final link; where the platform has no such flag, it fails with `badArgument`, description `noFollow is not supported on this platform` (lines 235 to 246). |
-| `readDirectory(path, options)` | The names in the directory, in the order the system lists them. With `recursive`, it lists every level, each name relative to `path`, joined with `/`. |
+| `readDirectory(path, options)` | The names in the directory, in the order the system lists them. With `recursive`, it lists every level breadth first, as Node's `readdir` does: the directory's names, then the names in each subdirectory in the order the subdirectories were found. Each name is relative to `path`, joined with the platform's separator. |
 | `readDirectoryEntries(path)` | `{ name, type }` for each entry, `type` as in §127.3. |
 | `readFile(path)` | The file's bytes. Interrupting it cancels the read. |
 | `readFileString(path, encoding)` | §127.1. |
@@ -150,11 +150,13 @@ wins, when two fail, can differ.
 - When the context holds a `FileSystem.WatchBackend`, or the layer was
   built with one, and its `register(path, info, options)` returns
   `Some(stream)`, that stream is the result.
-- Otherwise the host watches the path (§137.2). A rename event stats
-  the changed name: when it exists the event is `{ _tag = "Create",
-  path }`, else `{ _tag = "Remove", path }`. A change event is
-  `{ _tag = "Update", path }`. `path` is the name the host reports,
-  relative to the watched directory.
+- Otherwise the host watches the path (§137.2). An event's `path` is
+  the name the host reports, relative to the watched directory, or to
+  the watched file's directory. An event without a name is dropped. A
+  rename event stats that name: when it exists the event is
+  `{ _tag = "Create", path }`, else `{ _tag = "Remove", path }`. A
+  change event is `{ _tag = "Update", path }` (`NodeFileSystem.ts`,
+  lines 666 to 710).
 - A host error fails the stream with `systemError`, tag `Unknown`,
   method `watch`. Closing the watcher ends the stream.
 - `options.onReady` is called once the watcher runs.
