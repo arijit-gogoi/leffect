@@ -31,6 +31,8 @@ return {
   Exit = require("leffect.exit"),
   Fiber = require("leffect.fiber"),
   Hash = require("leffect.hash"),
+  HashMap = require("leffect.hashmap"),
+  HashSet = require("leffect.hashset"),
   Latch = require("leffect.latch"),
   Layer = require("leffect.layer"),
   LogLevel = require("leffect.loglevel"),
