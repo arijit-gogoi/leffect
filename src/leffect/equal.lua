@@ -289,4 +289,22 @@ function Equal._fields(a, b)
   return rawequal(getmetatable(a), getmetatable(b)) and compareFields(a, b)
 end
 
+-- Internal, for the transaction commit and HashMap's `set` (§113.3, §118.2,
+-- decision 199): v4's `Object.is`. Two values are the same when they are
+-- `rawequal`, except that NaN is the same as NaN, and 0 and -0.0 differ.
+---@param a any
+---@param b any
+---@return boolean
+function Equal._same(a, b)
+  if type(a) == "number" and type(b) == "number" then
+    if a ~= a then
+      return b ~= b
+    elseif a == 0 and b == 0 then
+      return 1 / a == 1 / b
+    end
+    return a == b
+  end
+  return rawequal(a, b)
+end
+
 return Equal

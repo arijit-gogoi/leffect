@@ -8,6 +8,8 @@ local Cause = require("leffect.cause")
 local Clock = require("leffect.clock")
 local Context = require("leffect.context")
 local Duration = require("leffect.duration")
+local EffectExtra = require("leffect.effectextra")
+local Equal = require("leffect.equal")
 local Fiber = require("leffect.fiber")
 local LogLevel = require("leffect.loglevel")
 local Logger = require("leffect.logger")
@@ -16,6 +18,7 @@ local References = require("leffect.references")
 local Result = require("leffect.result")
 local Scope = require("leffect.scope")
 local Tracer = require("leffect.tracer")
+local Waitlist = require("leffect.waitlist")
 local core = require("leffect.core")
 local runtime = require("leffect.runtime")
 
@@ -2357,6 +2360,211 @@ function Effect.fnUntraced(body, ...)
   return untraced
 end
 
+-- Transactions (specifications/112-stm.md §113, 4.1.5's Effect.ts 27121) ----
+
+--- The Transaction service. Inside a boundary, it holds the boundary's state:
+--- `journal`, `attempt`, `retryReason`, `start`, `now`, `elapsed` and
+--- `elapsedSincePrevious` (§113.1). Outside one, running it dies.
+Effect.Transaction = Context.Service("effect/Effect/Transaction")
+
+local Transaction = Effect.Transaction
+local same = Equal._same
+local exitVoid = core.exitVoid
+
+-- The states of completed boundaries. A fiber forked inside a boundary keeps
+-- its state, and a `tx` there after the boundary completed must make a new
+-- one (§113.2, decision 185). Weak keys, as v4's WeakSet.
+local completed = setmetatable({}, { __mode = "k" })
+
+local function nothing()
+  return nil
+end
+
+--- Whether every journal entry still has its TxRef's version.
+---@param state table
+---@return boolean
+local function consistent(state)
+  local journal, order = state.journal, state.order
+  for i = 1, #order do
+    local ref = order[i]
+    if ref.version ~= journal[ref].version then
+      return false
+    end
+  end
+  return true
+end
+
+--- Empties the journal, in place, and clears `retry`.
+---@param state table
+local function clearState(state)
+  state.retry = false
+  local journal, order = state.journal, state.order
+  for i = #order, 1, -1 do
+    journal[order[i]] = nil
+    order[i] = nil
+  end
+end
+
+--- Reads the clock's time into the state, for a later attempt.
+---@param state table
+---@param now number
+local function stamp(state, now)
+  state.elapsedSincePrevious = now - state.now
+  state.now = now
+  state.elapsed = now - state.start
+end
+
+--- Writes each written entry, in the journal's order, and wakes every
+--- waiter of its TxRef, in one step (§113.3). A value that is the same, by
+--- v4's `Object.is`, keeps the version.
+---@param state table
+local function commit(state)
+  local journal, order = state.journal, state.order
+  for i = 1, #order do
+    local ref = order[i]
+    local entry = journal[ref]
+    if entry.written then
+      local value = entry.value
+      if not same(value, ref.value) then
+        ref.version = ref.version + 1
+        ref.value = value
+      end
+      -- Taken off the line first: each wake removes its waiter from every
+      -- other line too.
+      local waiters = Waitlist.clear(ref.pending)
+      for j = 1, #waiters do
+        waiters[j].wake()
+      end
+    end
+  end
+end
+
+--- Waits until a commit changes a TxRef of the journal (§113.4). The check
+--- and the registration are one step: a journal that is already stale
+--- resumes at once. One waiter goes in the line of each TxRef, as one node
+--- per line; the first wake, or the canceler, takes it out of every line.
+---@param state table
+---@return leffect.Effect
+local function awaitChange(state)
+  return core.async(function(resume)
+    if not consistent(state) then
+      resume(exitVoid)
+      return nil
+    end
+    local order = state.order
+    local count = #order
+    local refs, nodes = {}, {}
+    local function clearPending()
+      for i = 1, count do
+        Waitlist.remove(refs[i].pending, nodes[i])
+      end
+    end
+    local function wake()
+      clearPending()
+      resume(exitVoid)
+    end
+    for i = 1, count do
+      local ref = order[i]
+      local node = { wake = wake }
+      refs[i], nodes[i] = ref, node
+      Waitlist.push(ref.pending, node)
+    end
+    return clearPending
+  end)
+end
+
+--- Runs `effect` as a transaction (§113.2). Inside a running boundary, it is
+--- `effect`, so nested calls compose into the outermost one. Otherwise it
+--- runs `effect` in a new boundary: each attempt reads and writes a journal;
+--- a valid attempt that succeeds commits it; a stale one reruns; a retry
+--- waits for a change, then reruns.
+---@param effect leffect.Effect
+---@return leffect.Effect
+function Effect.tx(effect)
+  if not core.isEffect(effect) then
+    error("Effect.tx: expected an effect, got " .. describe(effect), 2)
+  end
+  return core.withFiber(function(fiber)
+    local context = fiber.context
+    local current = Context.getOrElse(context, Transaction, nothing)
+    if current ~= nil and not completed[current] then
+      return effect
+    end
+    local clock = Context.get(context, Clock.Clock)
+    local now = clock:currentTimeMillisUnsafe()
+    local state = {
+      journal = {},
+      attempt = 1,
+      retryReason = nil,
+      start = now,
+      now = now,
+      elapsed = 0,
+      elapsedSincePrevious = 0,
+      -- Private: set by txRetry; and the journal's TxRefs, in the order
+      -- they were first touched (decision 182).
+      retry = false,
+      order = {},
+    }
+    local result
+    return runtime.uninterruptibleMask(function(restore)
+      local attempt = Effect.provideService(restore(effect), Transaction, state)
+      -- txRetry's interrupt waits. Any other reason in the cause is a real
+      -- failure: roll back, so the step fails instead of waiting.
+      attempt = core.catchCause(attempt, function(cause)
+        if not state.retry then
+          return exitFailCause(cause)
+        elseif not Cause.hasInterruptsOnly(cause) then
+          clearState(state)
+          return exitFailCause(cause)
+        end
+        return core.flatMap(restore(awaitChange(state)), function()
+          return exitFailCause(cause)
+        end)
+      end)
+      -- A body that caught the retry and succeeded waits all the same.
+      attempt = core.exit(EffectExtra.tap(attempt, function()
+        if state.retry then
+          return restore(awaitChange(state))
+        end
+        return exitVoid
+      end))
+      local loop = EffectExtra.whileLoop(function()
+        return result == nil
+      end, function()
+        if state.attempt > 1 then
+          stamp(state, clock:currentTimeMillisUnsafe())
+        end
+        return attempt
+      end, function(exit)
+        if state.retry or not consistent(state) then
+          state.attempt = state.attempt + 1
+          state.retryReason = state.retry and "retry" or "conflict"
+          clearState(state)
+          return
+        end
+        if exit._op == core.OP_SUCCESS then
+          commit(state)
+        end
+        clearState(state)
+        completed[state] = true
+        result = exit
+      end)
+      return core.flatMap(loop, function()
+        return result
+      end)
+    end)
+  end)
+end
+
+--- Ends the attempt and waits until a commit changes a TxRef it used, then
+--- runs the transaction again (§113.5). It fails as `Effect.interrupt` does,
+--- so finalizers run and `catchCause` can catch it. Outside a boundary, it
+--- dies.
+Effect.txRetry = core.flatMap(Transaction, function(state)
+  state.retry = true
+  return Effect.interrupt
+end)
+
 local methods = core.methods
 methods.map = Effect.map
 methods.flatMap = Effect.flatMap
@@ -2413,5 +2621,6 @@ methods.withSpanScoped = Effect.withSpanScoped
 methods.withParentSpan = Effect.withParentSpan
 methods.annotateSpans = Effect.annotateSpans
 methods.linkSpans = Effect.linkSpans
+methods.tx = Effect.tx
 
 return Effect

@@ -85,6 +85,7 @@
 ---@field scheduleFrom fun(self: leffect.Effect, initial: any, policy: leffect.Schedule): leffect.Effect
 ---@field as fun(self: leffect.Effect, value: any): leffect.Effect
 ---@field asVoid fun(self: leffect.Effect): leffect.Effect
+---@field tx fun(self: leffect.Effect): leffect.Effect
 
 ---@class leffect.Exit.Success : leffect.Effect
 ---@field _tag "Success"

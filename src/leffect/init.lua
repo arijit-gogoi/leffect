@@ -56,6 +56,7 @@ return {
   SynchronizedRef = require("leffect.synchronizedref"),
   Take = require("leffect.take"),
   Tracer = require("leffect.tracer"),
+  TxRef = require("leffect.txref"),
   --- Runs an effect from an `Effect.gen` body; the same function the body
   --- gets as its argument.
   run = require("leffect.runtime").run,
