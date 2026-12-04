@@ -119,7 +119,10 @@ does. Lua's `table.sort` isn't stable, so Leffect uses a sort of its own
 Its public fields are `ref`, the TxRef of its sorted list with `n`, and
 `ord`, the order function (§112.6). `fromIterable` and `offerAll` read
 their lists at the call, and `toArray`, `takeAll` and `takeUpTo` give
-new lists (`m13-pq.out`, "when arguments are read").
+new lists (`m13-pq.out`, "when arguments are read"). `retainIf` calls
+`predicate(a, i)` with each element's position, from 1, because v4's
+passes its predicate to `Chunk.filter`, which adds the index. `removeIf`
+calls `predicate(a)` (`m13-pq2.out`).
 
 **Versions follow v4's Chunks.** v4's empty Chunk is one shared value,
 and `drop` of 0 or less returns its Chunk. So `ref.version` stays when

@@ -113,7 +113,7 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | The same value (M13) | `Object.is` | `rawequal`, with NaN the same as NaN, and 0 unlike −0.0 | Lua has no `Object.is` (decision 184, §113.3). |
 | TxChunk lists (M13) | Immutable Chunks, which share structure | Lists with `n`, copied in and out. Each change copies the list | Lua has no immutable list (decision 186, §116). |
 | `TxChunk.slice` (M13) | `slice(c, start, end)`, from 0, `end` excluded | `slice(c, i, j)`, positions from 1, `j` included. v4's `slice(c, s, e)` is `slice(c, s + 1, e)` | Lua's positions, as `string.sub` takes them (decision 187). |
-| Tx indexes (M13) | `TxChunk.map` and `filter` pass `i` from 0 | From 1 | As M2's indexes (decision 166, §116). |
+| Tx indexes (M13) | `TxChunk.map` and `filter`, and `TxPriorityQueue.retainIf`, pass `i` from 0 | From 1 | As M2's indexes (decision 166, §116). |
 | Tx names and forms (M13) | `TxQueue.end`; `isTxEnqueue` and `isTxDequeue`; `withPermit(s)(effect)` and `TxPriorityQueue.make(order)(...)`; no `TxRef.isTxRef`; a public `capacity` field on TxSemaphore and TxPubSub | `TxQueue.finish`; left out; `withPermit(s, effect)` and `make(order, ...)`; `TxRef.isTxRef`; that field private | As the `end`, Queue views, data-last and type-guard rows of M4. The field would hide the function `capacity` (decisions 188, 191 and 201). |
 | `modify`'s `f` (M13) | Returns a tuple, in TxRef, TxChunk and TxSubscriptionRef | Returns two values; fewer is a defect | As `Ref.modify` (decision 190). |
 | Tx counts (M13) | Capacities aren't checked | TxQueue's and TxPubSub's must be non-negative integers or `math.huge`, or the call raises. TxSemaphore keeps v4's own checks, which die | As Queue's capacities (decision 189, §112.6). |
