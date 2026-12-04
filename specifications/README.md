@@ -27,7 +27,8 @@ the items below the cut line included. The M11 design (Part XI, §88–§98)
 was drafted and approved on 2026-12-02, and M11 was built the same day,
 the items below the cut line included. The M12 design (Part XII,
 §99–§111) was drafted and approved on 2026-12-02, and M12 was built the
-same day, the items below the cut line included.
+same day, the items below the cut line included. The M13 design (Part
+XIII, §112–§122) was drafted on 2026-12-04, and isn't approved yet.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are
@@ -264,3 +265,26 @@ the rule above still finds each section.
 | [105-time.md](105-time.md) | §105 Time, §106 Sink |
 | [107-more-streams.md](107-more-streams.md) | §107 Below the cut line, §108 Left out |
 | [109-m12-plan.md](109-m12-plan.md) | §109 Specs for M12, §110 Implementation order, §111 Decisions |
+
+### Part XIII: M13
+
+Part XIII designs M13: STM. 4.1.5 has no STM module: its transactions
+are `Effect.tx`, `Effect.txRetry` and `Effect.Transaction`, with the Tx
+modules. Part XIII follows the Transactions part of 4.1.5's `Effect.ts`,
+`TxRef.ts`, `TxDeferred.ts`, `TxSemaphore.ts`, `TxChunk.ts` and
+`TxQueue.ts`, and below the cut line `TxPubSub.ts`,
+`TxSubscriptionRef.ts`, `TxReentrantLock.ts` and `TxPriorityQueue.ts`. A
+transaction reads and writes TxRefs through a journal. It commits at
+once when nothing it used has changed, and runs again otherwise.
+`txRetry` waits for a commit. M13 adds no op and no frame kind. Below the
+cut line are three groups. §119 lists what is left out, TxHashMap and
+TxHashSet among them, §14 the deviations, and §122 the decisions taken
+on the user's behalf.
+
+| File | Sections |
+|---|---|
+| [112-stm.md](112-stm.md) | §112 STM: the model, §113 Transactions |
+| [114-txref.md](114-txref.md) | §114 TxRef, §115 TxDeferred and TxSemaphore |
+| [116-txqueue.md](116-txqueue.md) | §116 TxChunk, §117 TxQueue |
+| [118-more-tx.md](118-more-tx.md) | §118 Below the cut line, §119 Left out |
+| [120-m13-plan.md](120-m13-plan.md) | §120 Specs for M13, §121 Implementation order, §122 Decisions |

@@ -149,3 +149,20 @@ Each of these becomes at least one spec.
 54. **A stream's fibers end with it** (M12). Closing the scope of a
     stream interrupts every fiber that the stream forked, and waits for it
     (§104.1).
+55. **A transaction commits all or nothing** (M13). Other fibers see
+    none of a boundary's writes before its commit, and all of them after
+    it. An attempt that fails, retries, conflicts or is interrupted
+    leaves every TxRef as it was, at the same version (§113.2, §113.3).
+56. **A commit is valid** (M13). A boundary commits only when every
+    TxRef its attempt touched still has the version the attempt saw.
+    Otherwise the attempt runs again, even after a failure (§113.2).
+57. **A Tx module never changes a value in place** (M13). Each change
+    makes a new list or table, so a journal entry can share its TxRef's
+    value (§112.5).
+58. **A retry waits only while nothing has changed** (M13). A waiting
+    transaction runs again after a commit writes a TxRef of its journal,
+    and at once if one changed before it began to wait. An interrupted
+    wait leaves no waiter in any line (§113.4).
+59. **Commits are the same on both runtimes** (M13). Journals and
+    waiter lines keep insertion order, so a commit writes, and wakes its
+    waiters, in the same order on LuaJIT and Lua 5.4 (§113.1, §113.4).
