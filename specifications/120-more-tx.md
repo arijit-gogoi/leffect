@@ -116,6 +116,23 @@ does. Lua's `table.sort` isn't stable, so Leffect uses a sort of its own
 | `toArray(q)` | The elements in order, as a list (TxPriorityQueue.ts 816). |
 | `isTxPriorityQueue(value)` | Whether `value` is a TxPriorityQueue (TxPriorityQueue.ts 839). |
 
+Its public fields are `ref`, the TxRef of its sorted list with `n`, and
+`ord`, the order function (§112.6). `fromIterable` and `offerAll` read
+their lists at the call, and `toArray`, `takeAll` and `takeUpTo` give
+new lists (`m13-pq.out`, "when arguments are read").
+
+**Versions follow v4's Chunks.** v4's empty Chunk is one shared value,
+and `drop` of 0 or less returns its Chunk. So `ref.version` stays when
+a write leaves an empty queue empty, as `takeAll`, `takeOption` and
+`takeUpTo` on an empty queue do, and when `takeUpTo` takes 0 or less.
+Every other write makes a new list and grows the version, even when no
+element changes: `offerAll` of nothing on a non-empty queue, a
+`removeIf` that removes nothing, a `retainIf` that keeps everything.
+Leffect keeps one shared empty list, which no function changes
+(`m13-pq.out`, "TxPriorityQueue: versions"). `takeUpTo`'s `n` follows
+v4's `Count.normalize`: NaN and counts of 0 or less take nothing, and
+`math.huge` takes everything ("counts").
+
 ### 120.5 Group D: TxHashMap (36)
 
 A TxHashMap holds a HashMap in a TxRef, its public field `ref`
