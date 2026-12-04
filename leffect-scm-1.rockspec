@@ -22,6 +22,9 @@ Duration and Schedule, with repeat and retry. Option and Result as data.
 Logging with levels, annotations, spans, loggers and formats. Tracing with
 spans, a native tracer, and log events on the current span. Schema: decoding,
 encoding and checks of Lua values, with transformations and issue messages.
+Stream: streams of chunks on pulls, with sinks, operators, resources,
+concurrency and time. Transactions with Effect.tx over TxRef and the Tx
+modules, and the immutable HashMap and HashSet.
 Targets LuaJIT 2.1 and Lua 5.4.
 ]],
   homepage = "https://github.com/arijit-gogoi/leffect",

@@ -44,14 +44,18 @@ services/layers. Effect TS's behavior is the reference: when in doubt, match it.
 ```
 src/leffect/
   init.lua          -- public entry: Cause, Clock, Console, Context, Deferred,
-                    -- Duration, Effect, Equal, Exit, Fiber, Hash, Latch, Layer,
-                    -- LogLevel, Logger, Option, PubSub, Pull, Queue, Random,
-                    -- Ref, References, Result, Schedule, Schema, SchemaGetter,
-                    -- SchemaIssue, SchemaTransformation, Scope, Semaphore,
-                    -- Sink, Stream, SubscriptionRef, SynchronizedRef, Take,
-                    -- Tracer, run
+                    -- Duration, Effect, Equal, Exit, Fiber, Hash, HashMap,
+                    -- HashSet, Latch, Layer, LogLevel, Logger, Option, PubSub,
+                    -- Pull, Queue, Random, Ref, References, Result, Schedule,
+                    -- Schema, SchemaGetter, SchemaIssue, SchemaTransformation,
+                    -- Scope, Semaphore, Sink, Stream, SubscriptionRef,
+                    -- SynchronizedRef, Take, Tracer, TxChunk, TxDeferred,
+                    -- TxHashMap, TxHashSet, TxPriorityQueue, TxPubSub,
+                    -- TxQueue, TxReentrantLock, TxRef, TxSemaphore,
+                    -- TxSubscriptionRef, run
   core.lua          -- effect representation: shared metatable, op names, primitives
-  effect.lua        -- public API: constructors, combinators, runners
+  effect.lua        -- public API: constructors, combinators, runners, and
+                    -- the transactions: tx, txRetry, Transaction
   exit.lua
   cause.lua         -- Cause, plus Cause.Done
   runtime.lua       -- fiber run loop, frames, gen, onExitUnsafe
@@ -87,6 +91,13 @@ src/leffect/
   subscriptionref.lua -- SubscriptionRef: a Ref whose changes are a stream
   rcref.lua, rcmap.lua -- internal: resources shared by reference counting,
                     -- under Stream.share and Stream.groupBy
+  hashmap.lua, hashset.lua -- HashMap and HashSet: immutable, on a hash trie
+  txref.lua         -- TxRef: the reference a transaction reads and writes
+  txdeferred.lua, txsemaphore.lua
+  txchunk.lua, txqueue.lua
+  txpubsub.lua, txsubscriptionref.lua
+  txreentrantlock.lua, txpriorityqueue.lua
+  txhashmap.lua, txhashset.lua -- a HashMap or a HashSet in a TxRef
   scheduler/test.lua
   scheduler/luv.lua -- luv adapter; luv is optional
 spec/               -- busted specs

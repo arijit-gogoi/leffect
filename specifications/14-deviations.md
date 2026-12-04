@@ -194,7 +194,7 @@ Everything else follows 4.1.5:
 
   M12 adds SubscriptionRef below the cut line (§107.9), with private
   versions of RcRef and RcMap for `share` and `groupBy` (§107.6). M13
-  designs the Tx modules (§112).
+  builds the Tx modules (§112).
 - **Custom PubSub buffers and strategies (M4):** v4's `PubSub.make` accepts
   both. Leffect keeps them internal until someone needs one (§38.5).
 - **The cost of a wake pass (M4):** each pass walks its line from the start.
@@ -226,7 +226,7 @@ Everything else follows 4.1.5:
   Their finalizer errors are logged at Error, because Leffect has no
   `References.UnhandledLogLevel`. Making the modules public would close
   all three.
-- **HashMap and HashSet (M13):** M13 now designs both (§118, §119),
+- **HashMap and HashSet (M13):** M13 builds both (§118, §119),
   and with them TxHashMap and TxHashSet (§120.5, §120.6). Schema's
   `HashMap` and `HashSet` leaves stay out (§95, §121).
 - **Copying lists (M13):** TxChunk copies its list on each change, so a

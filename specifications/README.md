@@ -29,7 +29,8 @@ the items below the cut line included. The M12 design (Part XII,
 §99–§111) was drafted and approved on 2026-12-02, and M12 was built the
 same day, the items below the cut line included. The M13 design (Part
 XIII, §112–§124) was drafted on 2026-12-04, revised the same day to add
-HashMap and HashSet, and approved the same day.
+HashMap and HashSet, and approved the same day, and M13 was built the
+same day, the items below the cut line included.
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are
