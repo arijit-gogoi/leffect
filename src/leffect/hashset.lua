@@ -17,6 +17,9 @@ local fmt = require("leffect.format")
 local concat, error, getmetatable, select, setmetatable, type =
   table.concat, error, getmetatable, select, setmetatable, type
 
+--- v4's `HashSet.Value`: an element of the set.
+---@alias leffect.HashSet.Value any
+
 ---@class leffect.HashSet
 ---@field _map leffect.HashMap Private: the map from each element to true.
 ---@field add fun(self: leffect.HashSet, value: any): leffect.HashSet

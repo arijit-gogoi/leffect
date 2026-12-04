@@ -60,9 +60,15 @@ return {
   Tracer = require("leffect.tracer"),
   TxChunk = require("leffect.txchunk"),
   TxDeferred = require("leffect.txdeferred"),
+  TxHashMap = require("leffect.txhashmap"),
+  TxHashSet = require("leffect.txhashset"),
+  TxPriorityQueue = require("leffect.txpriorityqueue"),
+  TxPubSub = require("leffect.txpubsub"),
   TxQueue = require("leffect.txqueue"),
+  TxReentrantLock = require("leffect.txreentrantlock"),
   TxRef = require("leffect.txref"),
   TxSemaphore = require("leffect.txsemaphore"),
+  TxSubscriptionRef = require("leffect.txsubscriptionref"),
   --- Runs an effect from an `Effect.gen` body; the same function the body
   --- gets as its argument.
   run = require("leffect.runtime").run,

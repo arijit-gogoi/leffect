@@ -27,6 +27,12 @@ local some, none, isOption, isResult = Option.some, Option.none, Option.isOption
 
 --- v4's `HashMap.UpdateFn`: gets the current Option, returns the new one.
 ---@alias leffect.HashMap.UpdateFn fun(current: leffect.Option): leffect.Option
+--- v4's `HashMap.Key`: a key of the map.
+---@alias leffect.HashMap.Key any
+--- v4's `HashMap.Value`: a value of the map.
+---@alias leffect.HashMap.Value any
+--- v4's `HashMap.Entry`: a pair `{ key, value }`.
+---@alias leffect.HashMap.Entry { [1]: leffect.HashMap.Key, [2]: leffect.HashMap.Value }
 
 ---@class leffect.HashMap
 ---@field _root table? Private: the trie's root node, nil when empty.
