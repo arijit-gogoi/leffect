@@ -132,6 +132,12 @@ The rules of §99.7 and §112.6 hold, with these points:
   and the values follow it: `ChildProcess.make({ "ls ", "" }, dir)`. A
   list of strings whose first key is 1 is a template, and an options
   table has string keys, so the forms don't collide.
+- **JS's white space.** v4 trims and splits text with JS's `\s` and
+  `trim`, whose set is fixed: tab, line feed, vertical tab, form feed,
+  carriage return, space, U+00A0, U+1680, U+2000 to U+200A, U+2028,
+  U+2029, U+202F, U+205F, U+3000 and U+FEFF. A private helper matches
+  that set in UTF-8 (decision 229), so ByteSize, Host and HTTP's
+  parsers trim and split as v4's do.
 - **Indexes count from 1**, as in §112.6.
 
 ### 125.5 Errors from luv
@@ -278,8 +284,8 @@ such error.
   (`"kibibyte"`, `"kilobytes"`), with case kept (lines 252 to 260). It
   fails with `unsupported syntax "text"`, `unsupported unit "unit"`, or
   `"text" does not represent an integral number of bytes`, each after
-  `Invalid ByteSize: `. JS's `\s` also matches Unicode spaces, and
-  Leffect's blanks are ASCII. `fromString` returns an Option.
+  `Invalid ByteSize: `. A blank is any character of JS's `\s`, which
+  holds Unicode spaces too (§125.4). `fromString` returns an Option.
   `fromInputUnsafe` takes a number or a text, and fails with `Invalid
   ByteSize: unsupported input x` on anything else. `fromInput` returns
   an Option.

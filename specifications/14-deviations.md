@@ -124,6 +124,20 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Log values (M9) | `console.log` prints non-strings with `util.inspect` | `leffect.format` text | The same text on both runtimes (§76.2, decision 120). |
 | `Cause.pretty` (M9) | A plain object is named `Error`; every JavaScript falsy value is an unknown error; the JavaScript stack | A tagged table is named by its `_tag`; only nil and false are unknown errors; the Lua traceback | Tagged tables play the role of `Data.TaggedError` (§77.1, decision 121). |
 | Nil annotation (M9) | The key stays, with `undefined` | The key is removed | A Lua table can't hold nil (§75.2, decision 122). |
+| Bytes (M14) | `Uint8Array` | Strings. A function that fills a buffer the caller owns, `File.read(buffer)`, is left out; `readAlloc` covers it | Lua strings are bytes, and immutable (decision 207, §125.4). |
+| Text encodings (M14) | `TextDecoder` and `TextEncoder`: many labels, and bad UTF-8 becomes U+FFFD | UTF-8 labels only; the bytes pass through unchanged. Another label fails as an unknown label fails in v4 | A Lua string is already bytes (decision 207, §125.4). |
+| Big integers (M14) | `bigint`: sizes, positions, inodes; ByteSize has no upper limit | Numbers, exact to 2^53. ByteSize holds 0 to 2^53 − 1, and fails past it with an error v4 doesn't have | LuaJIT and Lua 5.4 share only doubles (CLAUDE.md, decision 208, §126.3). |
+| Dates (M14) | `Date` and `DateTime.Utc` | Whole milliseconds since the epoch, rounded from luv's nanoseconds as Node rounds them | Leffect has no DateTime (decisions 209 and 224, §125.4). |
+| `utimes` (M14) | `Date`, or a number of seconds | A number of milliseconds | Dates are milliseconds (decision 216, §127.2). |
+| Templates (M14) | Tagged templates: `` ChildProcess.make`ls ${dir}` `` | A list of text parts, then the values: `ChildProcess.make({ "ls ", "" }, dir)` | Lua has no tagged templates (decision 210, §125.4). |
+| Template part numbers (M14) | `template part N` counts from 0 | From 1. `Argument N` keeps v4's argv numbering | Lua's lists count from 1, as Schema's paths (decision 221, §130.3). |
+| `glob`'s walk (M14) | Up to 16 directories at once | One at a time. Results and their order are the same; only which error wins, when two fail, can differ | Simpler, with no shared slots (decision 217, §127.5). |
+| `Path.layer`'s directory (M14) | `process.cwd()` | `PWD`, else `/`; the luv layers use `uv.cwd()` | The pure layer runs on no host (decision 218, §128.2). |
+| Recursive watch on Linux (M14) | Node's own watcher, in JavaScript | One luv watcher per directory | libuv's recursive flag watches the top directory alone on Linux (decision 225, §137.2). |
+| `Runtime` (M14) | `makeRunMain` is curried as well; `InterruptExitCode`; Node is kept alive with an interval | Not curried; `InterruptExitCode` left out; no timer | Data-last forms are left out (§33.5); Cause has no reason annotations; a luv loop runs while the fiber runs (§126.4). |
+| Platform errors from luv (M14) | The cause is Node's error | The cause is `{ _tag = "LuvError", code, message }` | luv returns a message and a name (decision 213, §125.5). |
+| TCP connects (M14) | Node 22 tries each address in turn (`autoSelectFamily`) | The first address `getaddrinfo` gives | As Node with `autoSelectFamily` off (decision 227, §137.7). |
+| WebSocket frames (M14) | A string is a text frame and bytes a binary frame | The option `binary` picks one kind for every piece; text is the default | A Lua piece is a string either way (decision 226, §137.8). |
 
 Everything else follows 4.1.5:
 - frames and `onPop`/`contAll`;
