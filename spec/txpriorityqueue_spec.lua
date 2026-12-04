@@ -1,8 +1,9 @@
 -- TxPriorityQueue (specifications/120-more-tx.md §120.4). The expected
 -- lines are the ground truth's: the TxPriorityQueue cases of
--- m13-more.mjs and the cases of m13-pq.mjs, with their .out, run under
--- effect@4.1.5 (§122). v4's Order is an order function (decision 192), its
--- Options show as some(x) and none, and its Infinity is math.huge.
+-- m13-more.mjs and the cases of m13-pq.mjs and m13-pq2.mjs, with their
+-- .out, run under effect@4.1.5 (§122). v4's Order is an order function
+-- (decision 192), its Options show as some(x) and none, and its Infinity
+-- is math.huge.
 
 local leffect = require("leffect")
 local Effect = leffect.Effect
@@ -370,6 +371,37 @@ local cases = {
     {
       "t=0 toArray [1,3,5]",
       "t=0 copies [] [1,3,5,99] [1,3,5,98]",
+      "t=0 end Success(nil)",
+    },
+  },
+  {
+    -- m13-pq2: v4's retainIf passes the index from 0, which is 1 here.
+    "TxPriorityQueue: predicate arguments",
+    function(ctx)
+      return Effect.gen(function(run)
+        local q = run(PQ.fromIterable(byNumber, { 10, 20, 30 }))
+        local kept = { n = 0 }
+        run(PQ.retainIf(q, function(...)
+          kept.n = kept.n + 1
+          kept[kept.n] = { n = select("#", ...), ... }
+          return select(2, ...) ~= 2
+        end))
+        local removed = { n = 0 }
+        run(PQ.removeIf(q, function(...)
+          removed.n = removed.n + 1
+          removed[removed.n] = { n = select("#", ...), ... }
+          return false
+        end))
+        local left = run(PQ.toArray(q))
+        run(
+          ctx.log(
+            "retainIf " .. show(kept) .. " removeIf " .. show(removed) .. " left " .. show(left)
+          )
+        )
+      end)
+    end,
+    {
+      "t=0 retainIf [[10,1],[20,2],[30,3]] removeIf [[10],[30]] left [10,30]",
       "t=0 end Success(nil)",
     },
   },

@@ -236,16 +236,17 @@ local function drop(list, n)
   return out
 end
 
---- v4's `Chunk.filter`: a new list of the elements for which `keep(a)` is
---- truthy. An empty result is EMPTY.
+--- v4's `Chunk.filter`: a new list of the elements for which `keep(a, i)` is
+--- truthy, where `i` is the element's position, from 1. An empty result is
+--- EMPTY.
 ---@param list table
----@param keep fun(a: any): any
+---@param keep fun(a: any, i: integer): any
 ---@return table
 local function filter(list, keep)
   local out, k = {}, 0
   for i = 1, list.n do
     local a = list[i]
-    if keep(a) then
+    if keep(a, i) then
       k = k + 1
       out[k] = a
     end
@@ -480,10 +481,11 @@ function TxPriorityQueue.removeIf(q, predicate)
   end)
 end
 
---- Keeps only the elements for which `predicate(a)` is truthy
---- (TxPriorityQueue.ts 745).
+--- Keeps only the elements for which `predicate(a, i)` is truthy, where `i`
+--- is the element's position in the queue, from 1. v4 passes the predicate
+--- to `Chunk.filter`, which adds the index (TxPriorityQueue.ts 745).
 ---@param q leffect.TxPriorityQueue
----@param predicate fun(a: any): any
+---@param predicate fun(a: any, i: integer): any
 ---@return leffect.Effect
 function TxPriorityQueue.retainIf(q, predicate)
   checkQueue(q, "TxPriorityQueue.retainIf")
