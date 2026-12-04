@@ -133,9 +133,10 @@ The rules of §99.7 and §112.6 hold, with these points:
   metatable, as effects and streams do:
   `HttpClientRequest.get(url):setHeader("Accept", "text/plain")`.
   Client responses and server requests are incoming messages, with v4's
-  members only (decision 251). Headers and URL parameters stay plain data, as in v4,
-  with module functions only, so no header name can hide a method. A
-  command is an effect, so it has Effect's methods only (§130.1).
+  members only (decision 251). Headers and URL parameters stay plain
+  data, as in v4, with module functions only, so no header name can hide
+  a method. A command is an effect, so it has Effect's methods only
+  (§130.1).
 - **Templates are lists** (decision 210). A JS tagged template, as in
   `ChildProcess.make` and `CommandLine.template`, receives the text
   parts and the values between them. In Lua, the text parts are a list,
@@ -145,9 +146,11 @@ The rules of §99.7 and §112.6 hold, with these points:
 - **JS's white space.** v4 trims and splits text with JS's `\s` and
   `trim`, whose set is fixed: tab, line feed, vertical tab, form feed,
   carriage return, space, U+00A0, U+1680, U+2000 to U+200A, U+2028,
-  U+2029, U+202F, U+205F, U+3000 and U+FEFF. A private helper matches
-  that set in UTF-8 (decision 229), so ByteSize, Host and HTTP's
-  parsers trim and split as v4's do.
+  U+2029, U+202F, U+205F, U+3000 and U+FEFF. A private helper,
+  `leffect.jstext`, matches that set in UTF-8, so ByteSize, Host and
+  HTTP's parsers trim and split as v4's do. It also counts lengths in
+  UTF-16 units and holds the URI codings, as JS has them (decision
+  229).
 - **Indexes count from 1**, as in §112.6.
 
 ### 125.5 Errors from luv
@@ -181,9 +184,10 @@ The named modules import modules that Leffect lacks. M14 settles each
 - **JSON parsing.** HTTP reads JSON bodies, and Leffect can write JSON
   (`leffect.format`, §77) but not read it (§95). M14 adds a private
   parser, `leffect.json` (§133.1).
-- **Bytes, Base64, Hex and SHA-1** are private helpers: Base64 for
-  basic auth and WebSocket keys, Hex for DNS names and Etags, SHA-1 for
-  the WebSocket handshake. They use no bitwise operators (CLAUDE.md).
+- **Bytes, Base64, Hex and SHA-1** are private helpers, in
+  `leffect.bytes`: Base64 for basic auth and WebSocket keys, Hex for DNS
+  names and Etags, SHA-1 for the WebSocket handshake. They use no
+  bitwise operators (CLAUDE.md).
 - **A URL parser.** v4's HTTP modules lean on the WHATWG `URL` class.
   M14 writes the part they use (§133.3).
 - **Redactable**, v4's protocol by which a value redacts itself when it

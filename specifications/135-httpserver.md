@@ -587,6 +587,13 @@ search, its header parser and its limits. v4 reads `content-type` and
 them with a scanner for the same grammar, RFC 7230's tokens and quoted
 strings, and RFC 8187's extended values.
 
+The port keeps v4's edges. A header block that the next delimiter cuts
+off carries its partial state into the next part's headers. When that
+happens to the first part, the parser reports a field with no `info`,
+so v4's part stream dies with a `TypeError` and Leffect's with Lua's
+message. `\r\n--boundaryX` counts as a delimiter, and gives a field of
+its own.
+
 ### 136.4 Left out
 
 - **`HttpRouter.toWebHandler`**: it returns a Web handler.
