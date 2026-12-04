@@ -139,49 +139,53 @@ specifications/     -- the runtime design, one file per topic
   `Context.Reference`), Layer.
 - **M4, concurrency primitives:** Ref, Deferred, Latch, Semaphore, Queue,
   PubSub.
-- **M5, equality:** Equal and Hash; below the cut line, equality for Cause,
+- **M5, equality:** Equal and Hash, and equality for Cause,
   Exit, `Cause.Done` and Context.
 - **M6, Clock and Random:** the Clock service on the fiber's scheduler, `sleep`
-  through it, `delay`, `timed`, `Fiber.getCurrent`, the Random service; below
-  the cut line, `Random.withSeed`.
+  through it, `delay`, `timed`, `Fiber.getCurrent`, the Random service, and
+  `Random.withSeed`.
 - **M7, Duration and Schedule:** Duration, and durations in `sleep`,
   `delay`, `timeout` and `timed`; the Schedule model, constructors and
   combinators; `Effect.repeat_`, `retry`, `schedule` and their `OrElse` forms;
-  below the cut line, `concat`, `max` and `min`.
+  and `concat`, `max` and `min`.
 - **M8, Option and Result:** both modules, as data; the functions earlier
   milestones left out for want of them (`Effect.option`, `result`,
   `timeoutOption`, `serviceOption`, `all`'s `mode`, `Queue.poll`, Ref's
   `*Some`, Duration's `divide`, and the rest); `repeatOrElse` passes an
-  Option; below the cut line, Do notation and `gen`, `Result.try`, ISO 8601
-  durations, `concatResult`.
+  Option; Do notation and `gen`, `Result.try`, ISO 8601 durations, and
+  `concatResult`.
 - **M9, logging:** `LogLevel`; `Effect.log` and its levels,
   `annotateLogs`, `withLogSpan` and `withLogger`; `Logger` with
   `defaultLogger`, the text formats, the console loggers and `layer`; the log
-  References; `Cause.pretty`; a small `Console`; below the cut line, the
-  structured and JSON formats and `Logger.batched`.
+  References; `Cause.pretty`; a small `Console`; the structured and
+  JSON formats, and `Logger.batched`.
 - **M10, tracing:** `Tracer` and its spans; `withSpan` and its
   relatives on Effect; the tracer References; `tracerLogger`, which joins
-  the default loggers; below the cut line, the `Layer` span functions and
-  `Effect.fn`.
+  the default loggers; the `Layer` span functions and `Effect.fn`.
 - **M11, Schema:** schemas and their AST; decoding and encoding, with the
   runners and `SchemaError`; the primitive, literal, struct, tuple, array,
   record and union schemas; checks; transformations with `SchemaGetter` and
-  `SchemaTransformation`; `SchemaIssue` and its default formatter; below
-  the cut line, more checks, defaults, tagged structs, the rest forms, and
+  `SchemaTransformation`; `SchemaIssue` and its default formatter;
+  more checks, defaults, tagged structs, the rest forms, and
   the Option and Result schemas.
 - **M12, Stream:** streams on pulls and chunks, with Pull, Take and
   Sink, and an internal Channel; the sources, the operators, the runners;
   errors, resources and retry; concurrency (`mapEffect`, `merge`,
-  `flatMap`, `switchMap`, `buffer`, `zip`) and time; below the cut line,
+  `flatMap`, `switchMap`, `buffer`, `zip`) and time;
   more sources, operators and error handling, merging, zipping and
   racing, rate limits and aggregation, broadcasting and grouping, Do
   notation, more sinks, and SubscriptionRef.
 - **M13, STM:** v4's transactions, `Effect.tx`, `Effect.txRetry` and
   `Effect.Transaction`, with TxRef, TxDeferred, TxSemaphore, TxChunk and
-  TxQueue; HashMap and HashSet; below the cut line, TxPubSub and
+  TxQueue; HashMap and HashSet; TxPubSub and
   TxSubscriptionRef, TxReentrantLock, TxPriorityQueue, and TxHashMap
   and TxHashSet.
-- **Later:** platform modules.
+- **M14, platform:** FileSystem, Path, Terminal, Stdio and PlatformError,
+  with ByteSize, Redacted and Runtime; child processes and command lines;
+  TCP, UDP and WebSocket sockets; addresses and DNS; HTTP's client,
+  server, router and multipart; and the luv layers for all of them, in
+  `leffect.luv`, with HTTP/1.1 and WebSockets written in Lua.
+- **Later:** the platform on the other hosts.
 
 ## Reference
 
@@ -220,11 +224,16 @@ specifications/     -- the runtime design, one file per topic
     transformations and issues, and the M11 spec list. The user approved
     it on 2026-12-02.
   - Part XII (files `99`–`109`) covers M12: Stream, Sink, Pull and Take,
-    concurrency and time, the cut-line groups, and the M12 spec list.
+    concurrency and time, the later batches, and the M12 spec list.
     The user approved it on 2026-12-02.
   - Part XIII (files `112`–`122`) covers M13: transactions, TxRef and
-    the Tx modules, HashMap and HashSet, the cut-line groups, and the M13
+    the Tx modules, HashMap and HashSet, the later batches, and the M13
     spec list. The user approved it on 2026-12-04.
+  - Part XIV (files `125`–`139`) covers M14: the platform model,
+    PlatformError, Redacted, ByteSize and Runtime, FileSystem and Path,
+    Terminal and Stdio, process, socket, net, HTTP's data, client,
+    server, router and multipart, the luv layers, the names left out,
+    and the M14 spec list. It awaits the user's approval.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of
