@@ -8,8 +8,9 @@ A TxChunk holds a list in a TxRef (TxChunk.ts). v4's list is a Chunk,
 which is immutable and shares structure. Leffect's is a list with `n`,
 like a stream's chunk (§99.6), except that it may be empty. The TxChunk
 owns its lists: every list that goes in is copied, and every list that
-comes out is a copy. So no caller can change a list that a journal entry
-or the TxRef holds (§112.5, decision 186).
+comes out is a copy. So no TxChunk function hands a caller a list that a
+journal entry or the TxRef holds (§112.5, decision 186). The public
+field `ref` gives the TxRef itself (§112.6).
 
 | Function | Semantics |
 |---|---|
@@ -51,8 +52,8 @@ where v4's Chunk shares structure (§15).
 ## 117. TxQueue
 
 A TxQueue holds its messages in a TxChunk and its state in a TxRef
-(TxQueue.ts). Its fields `strategy` and `capacity` are public, as v4's
-`TxQueueState` makes them.
+(TxQueue.ts). Its fields `strategy`, `capacity`, `items` and `stateRef`
+are public, as v4's `TxQueueState` makes them (§112.6).
 
 ### 117.1 States and strategies
 
@@ -133,4 +134,4 @@ lets takers drain them first (`m13-queue.out`, "TxQueue: fail drops the
 items", "TxQueue: failCause drains first").
 
 `isTxEnqueue` and `isTxDequeue` are left out, as Queue's views are
-(§119).
+(§121).

@@ -50,7 +50,7 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Type guards (M4) | Only `Deferred.isDeferred`, `Queue.isQueue` and `PubSub.isPubSub` | Also `Ref.isRef`, `SynchronizedRef.isSynchronizedRef`, `Latch.isLatch`, `Semaphore.isSemaphore` and `PubSub.isSubscription` | Lua has no static types, so each primitive gets a type check, as Context's keys do (§26.1). |
 | The protocol (M5) | `[Equal.symbol]` and `[Hash.symbol]` are properties, own or inherited | `__equals` and `__hash` are metatable fields, read with `rawget`. A plain table can't carry them | The Lua idiom, and the lookup runs no code (decision 67, §44.3). |
 | Hash values (M5) | MurmurHash mixing on 32 bits; strings by UTF-16 code unit | Arithmetic mod 2^31 − 1; strings by byte; `Hash.random` counts | No bitwise operators in the common subset (decisions 69 and 70, §46.1). |
-| Equal's API (M5) | `equals(that)` returns a predicate; `byReference`, `makeCompareSet`, `makeCompareMap`, `Hash.optimize` | Not provided | nil is a value, so arity can't select the curried form. Lua has no transparent proxy. The rest wait for HashSet and HashMap (§45). |
+| Equal's API (M5) | `equals(that)` returns a predicate; `byReference`, `makeCompareSet`, `makeCompareMap`, `Hash.optimize` | Not provided | nil is a value, so arity can't select the curried form. Lua has no transparent proxy. v4 marks `makeCompareSet` and `makeCompareMap` internal, and its HashMap and HashSet don't use them. `optimize` serves V8's small integers (§45, §46). |
 | `Cause.combine` (M5) | Calls user hash and equality methods unguarded | Guards them with `pcall`, and falls back to `==` | The runtime never throws (decision 72, §47.1). |
 | Durations (M6; M7) | `Duration.Input`: milliseconds, strings such as `"5 seconds"`, pairs, objects, `bigint` nanoseconds, or Duration values | M6: milliseconds as numbers. M7: every input but `bigint`, decoded as in v4 | Lua has no `bigint`. A number still means milliseconds (decisions 87 and 90, §58.2). |
 | The default Clock (M6) | `Date.now()`, `process.hrtime` and `setTimeout` | The fiber's scheduler: `now`, `after`, and two optional methods | Pure Lua has no millisecond wall clock and no timers. The test scheduler's virtual clock then drives the clock (decisions 76 and 78, §51.2). |
@@ -114,11 +114,13 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | TxChunk lists (M13) | Immutable Chunks, which share structure | Lists with `n`, copied in and out. Each change copies the list | Lua has no immutable list (decision 186, §116). |
 | `TxChunk.slice` (M13) | `slice(c, start, end)`, from 0, `end` excluded | `slice(c, i, j)`, positions from 1, `j` included. v4's `slice(c, s, e)` is `slice(c, s + 1, e)` | Lua's positions, as `string.sub` takes them (decision 187). |
 | Tx indexes (M13) | `TxChunk.map` and `filter` pass `i` from 0 | From 1 | As M2's indexes (decision 166, §116). |
-| Tx names and forms (M13) | `TxQueue.end`; `isTxEnqueue` and `isTxDequeue`; `withPermit(s)(effect)` and `TxPriorityQueue.make(order)(...)`; no `TxRef.isTxRef` | `TxQueue.finish`; left out; `withPermit(s, effect)` and `make(order, ...)`; `TxRef.isTxRef` | As the `end`, Queue views, data-last and type-guard rows of M4 (decisions 188 and 191). |
+| Tx names and forms (M13) | `TxQueue.end`; `isTxEnqueue` and `isTxDequeue`; `withPermit(s)(effect)` and `TxPriorityQueue.make(order)(...)`; no `TxRef.isTxRef`; a public `capacity` field on TxSemaphore and TxPubSub | `TxQueue.finish`; left out; `withPermit(s, effect)` and `make(order, ...)`; `TxRef.isTxRef`; that field private | As the `end`, Queue views, data-last and type-guard rows of M4. The field would hide the function `capacity` (decisions 188, 191 and 201). |
 | `modify`'s `f` (M13) | Returns a tuple, in TxRef, TxChunk and TxSubscriptionRef | Returns two values; fewer is a defect | As `Ref.modify` (decision 190). |
 | Tx counts (M13) | Capacities aren't checked | TxQueue's and TxPubSub's must be non-negative integers or `math.huge`, or the call raises. TxSemaphore keeps v4's own checks, which die | As Queue's capacities (decision 189, §112.6). |
-| TxPriorityQueue's order (M13) | An `Order` | An order function that returns a number. Sorts are stable | No Order module, and `table.sort` isn't stable (decision 192, §118.4). |
-| TxReentrantLock's readers (M13) | A HashMap by fiber id | A plain table, copied on each change | No HashMap (decision 193, §118.3). |
+| TxPriorityQueue's order (M13) | An `Order` | An order function that returns a number. Sorts are stable | No Order module, and `table.sort` isn't stable (decision 192, §120.4). |
+| HashMap order (M13) | The trie's order, on v4's 32-bit hashes | The same trie order, on Leffect's hashes. Strings and numbers visit in another order than v4's. Keys whose `__hash` returns the same number, below 2^31 − 1, visit in v4's order | Leffect's hashes aren't v4's (decisions 69 and 196, §118.1). |
+| HashMap lists (M13) | `keys`, `values` and `entries` return iterators, and HashMap and HashSet are iterable | Lists with `n`. HashSet adds `toValues` | Lua has no iterable protocol, and a generic `for` stops at nil (decision 197, §118.3). |
+| HashMap details (M13) | `getHash`, `hasHash` and `modifyHash` truncate the hash to 32 bits; `getUnsafe` prints `String(key)`; a map has a property `size` | The hash goes through `Hash.number`; a key that isn't a string prints through `leffect.format`; `size` is a function | As a `__hash` result (§46.2). `leffect.format` is the text of values (§66.4). A field can't share a method's name (decisions 200 and 203, §118). |
 | Log values (M9) | `console.log` prints non-strings with `util.inspect` | `leffect.format` text | The same text on both runtimes (§76.2, decision 120). |
 | `Cause.pretty` (M9) | A plain object is named `Error`; every JavaScript falsy value is an unknown error; the JavaScript stack | A tagged table is named by its `_tag`; only nil and false are unknown errors; the Lua traceback | Tagged tables play the role of `Data.TaggedError` (§77.1, decision 121). |
 | Nil annotation (M9) | The key stays, with `undefined` | The key is removed | A Lua table can't hold nil (§75.2, decision 122). |
@@ -192,7 +194,7 @@ Everything else follows 4.1.5:
 
   M12 adds SubscriptionRef below the cut line (§107.9), with private
   versions of RcRef and RcMap for `share` and `groupBy` (§107.6). M13
-  designs the Tx modules (§112), except TxHashMap and TxHashSet.
+  designs the Tx modules (§112).
 - **Custom PubSub buffers and strategies (M4):** v4's `PubSub.make` accepts
   both. Leffect keeps them internal until someone needs one (§38.5).
 - **The cost of a wake pass (M4):** each pass walks its line from the start.
@@ -224,10 +226,9 @@ Everything else follows 4.1.5:
   Their finalizer errors are logged at Error, because Leffect has no
   `References.UnhandledLogLevel`. Making the modules public would close
   all three.
-- **TxHashMap and TxHashSet (M13):** they hold v4's HashMap and HashSet,
-  persistent hash maps that share structure, and Leffect has neither
-  (§119). A HashMap and HashSet module would bring them, with Equal's
-  `makeCompareMap` and `makeCompareSet` (§45).
+- **HashMap and HashSet (M13):** M13 now designs both (§118, §119),
+  and with them TxHashMap and TxHashSet (§120.5, §120.6). Schema's
+  `HashMap` and `HashSet` leaves stay out (§95, §121).
 - **Copying lists (M13):** TxChunk copies its list on each change, so a
   TxQueue offer or take costs O(n) in the queue's length (§116). v4's
   Chunk shares structure. A persistent list would remove the cost, if a

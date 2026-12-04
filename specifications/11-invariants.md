@@ -166,3 +166,9 @@ Each of these becomes at least one spec.
 59. **Commits are the same on both runtimes** (M13). Journals and
     waiter lines keep insertion order, so a commit writes, and wakes its
     waiters, in the same order on LuaJIT and Lua 5.4 (§113.1, §113.4).
+60. **A HashMap changes only in mutation mode** (M13). Outside it, each
+    change returns a new map, or the map itself when nothing changed, and
+    the old map keeps its entries. Equal maps hash alike. A map visits
+    its entries in an order set by their keys' hashes and, for equal
+    hashes, by arrival, the same on both runtimes (§118). HashSet
+    follows (§119).

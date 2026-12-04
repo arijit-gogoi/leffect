@@ -167,8 +167,9 @@ specifications/     -- the runtime design, one file per topic
   notation, more sinks, and SubscriptionRef.
 - **M13, STM:** v4's transactions, `Effect.tx`, `Effect.txRetry` and
   `Effect.Transaction`, with TxRef, TxDeferred, TxSemaphore, TxChunk and
-  TxQueue; below the cut line, TxPubSub and TxSubscriptionRef,
-  TxReentrantLock, and TxPriorityQueue.
+  TxQueue; HashMap and HashSet; below the cut line, TxPubSub and
+  TxSubscriptionRef, TxReentrantLock, TxPriorityQueue, and TxHashMap
+  and TxHashSet.
 - **Later:** platform modules.
 
 ## Reference
@@ -210,9 +211,9 @@ specifications/     -- the runtime design, one file per topic
   - Part XII (files `99`–`109`) covers M12: Stream, Sink, Pull and Take,
     concurrency and time, the cut-line groups, and the M12 spec list.
     The user approved it on 2026-12-02.
-  - Part XIII (files `112`–`120`) covers M13: transactions, TxRef and
-    the Tx modules, the cut-line groups, and the M13 spec list. Drafted
-    2026-12-04; not approved yet.
+  - Part XIII (files `112`–`122`) covers M13: transactions, TxRef and
+    the Tx modules, HashMap and HashSet, the cut-line groups, and the M13
+    spec list. Drafted 2026-12-04; not approved yet.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of

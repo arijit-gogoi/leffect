@@ -144,5 +144,6 @@ its old result. A table that must stay mutable should define `__equals` and
 - **Not provided:**
   - `byReference`, which in v4 wraps the object in a Proxy. Lua has no
     transparent proxy: `pairs` and `#` wouldn't see through one on LuaJIT;
-  - `makeCompareSet` and `makeCompareMap`, which take iterables, until a
-    HashSet or HashMap needs them (§15).
+  - `makeCompareSet` and `makeCompareMap`, which compare iterables. v4
+    marks them internal, and M13's HashMap and HashSet don't use them
+    (§118, §15).
