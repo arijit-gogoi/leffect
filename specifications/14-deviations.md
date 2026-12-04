@@ -138,6 +138,20 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Platform errors from luv (M14) | The cause is Node's error | The cause is `{ _tag = "LuvError", code, message }` | luv returns a message and a name (decision 213, §125.5). |
 | TCP connects (M14) | Node 22 tries each address in turn (`autoSelectFamily`) | The first address `getaddrinfo` gives | As Node with `autoSelectFamily` off (decision 227, §137.7). |
 | WebSocket frames (M14) | A string is a text frame and bytes a binary frame | The option `binary` picks one kind for every piece; text is the default | A Lua piece is a string either way (decision 226, §137.8). |
+| Insertion order (M14) | Records and Maps keep the order their keys were added: Headers, `HostsTable`, `toRecord`, cookie headers, `toJSON` | Keys are visited in sorted order, and HTTP headers go on the wire sorted | Lua tables keep no order (decisions 233 and 255, §132.2, §137.11). |
+| Domain names (M14) | A non-ASCII name goes through IDNA (UTS 46 and punycode) | ASCII names only; a non-ASCII name fails with `invalid domain name` | IDNA needs large Unicode tables (decision 234, §132.2). |
+| Net inputs (M14) | `Uint8Array` bytes and tuples as inputs | A string is text; bytes come through the `*FromBytes` functions; a list of numbers is a tuple | A Lua string doesn't say whether it holds text or bytes (decision 235, §132.2). |
+| DNS records (M14) | c-ares, which finds the system's name servers on every OS | A DNS client in Lua, which reads `/etc/resolv.conf`; on Windows `resolve` needs `nameServers` | luv has no record queries (decision 236, §137.10). |
+| Named IPv6 zones (M14) | Node's interface list gives each interface's scope id | Linux reads `/sys/class/net`; elsewhere the name is matched through `if_indextoname`, which on Windows knows LUID names only | luv's interface list has no scope ids (decision 237, §137.10). |
+| JSON schemas (M14) | `Schema.toCodecJson`, `fromJsonString`, `RecordFromUrlParams`, `JsonFromUrlParamsField` and `catchDecoding` | JSON is parsed by `leffect.json`, then decoded by the schema as it is | M11 left them out (decisions 238 and 245, §133.1). |
+| Form data (M14) | The Web's `FormData`, `File` and `Blob` | A list of `{ name, value }` entries, each value a string or a file table | Lua has no Web types (decision 239, §133.8). |
+| Cookie dates (M14) | `Expires` read by V8's lenient `Date` parser, in the host's zone when the text has none | IMF-fixdate, RFC 850, asctime and ISO 8601; a date without a zone is UTC | Lua has no date parser, and the host's zone made v4's answer differ by host (decision 240, §133.5). |
+| Redacted names (M14) | Strings, or RegExps | Strings, or functions of the name | Lua has no RegExp (decision 248, §133.2). |
+| Client aborts (M14) | An interrupt annotated with `ClientAbort` | A flag in the request's state, set before the interrupt | Leffect's interrupts carry no annotations (decision 243, §135.4). |
+| The transport's abort (M14) | `HttpClient.make` passes an `AbortSignal` | A signal with `aborted` and `onAbort` | Lua has no `AbortSignal` (decision 249, §134.1). |
+| Unread responses (M14) | Aborted when garbage collected, through `FinalizationRegistry`, or after 5 s where it is missing | Always after 5 s, unless a body is read | LuaJIT's tables have no finalizers (decision 250, §134.1). |
+| Route constraints (M14) | JS regexes, whose extra groups shift the parameters; Unicode case folding | Lua patterns, whose captures assign nothing; ASCII case folding | Lua has no RegExp (decisions 230 and 231, §136.2). |
+| Compression (M14) | `HttpPlatform.layer` compresses with gzip and deflate | No algorithms | luv has no zlib (decision 252, §135.7). |
 
 Everything else follows 4.1.5:
 - frames and `onPop`/`contAll`;
@@ -189,9 +203,8 @@ Everything else follows 4.1.5:
 - **ManagedRuntime (M3):** build a layer once, then run many effects against
   it. The runners of §28.3 are the pieces; v4's `ManagedRuntime` packages
   them.
-- **A main runner for luv (M3):** v4's platform `runMain` interrupts the
-  program on SIGINT, sets the exit code, and reports failures. With luv that
-  needs signal handles, so it belongs with the platform modules (Later).
+- **A main runner for luv (M3):** closed by M14, which builds
+  `LuvRuntime.runMain` on luv's signal handles (§137.12).
 - **A Neovim scheduler (M3):** a scheduler on `vim.schedule`, so that effects
   may call `vim.api` (§29.6).
 - **A loop op for `forEach`:** v4 uses a `While` primitive. The `flatMap`
@@ -247,3 +260,16 @@ Everything else follows 4.1.5:
   TxQueue offer or take costs O(n) in the queue's length (§116). v4's
   Chunk shares structure. A persistent list would remove the cost, if a
   benchmark asks for it.
+- **TLS (M14):** luv has no TLS, so M14 has no `https:`, no `wss:` and
+  no TLS sockets (decision 223). A binding, such as luasec or
+  lua-openssl, would bring them.
+- **zlib (M14):** the compression middleware, `compressBody` and the
+  platform's compression wait for a zlib binding (decision 247).
+- **Config (M14):** the `layerConfig` layers wait for Config and
+  ConfigProvider (§138.4).
+- **White space in Schema (M14):** M11's string checks read white space
+  as Lua's `%s`, ASCII only. M14's modules read JS's `\s`, which holds
+  Unicode spaces too (decision 229). Moving Schema to the same helper
+  would make the two agree.
+- **The platform on other hosts (Later):** OpenResty, LÖVE and Neovim
+  would each need their own layers, as luv's are in §137.
