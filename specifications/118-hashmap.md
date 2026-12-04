@@ -13,8 +13,8 @@ TxHashSet can hold them, as in v4 (§120.5, §120.6, decision 195).
 
 HashMap and HashSet are data, not effects, as Option and Result are
 (§66.1). They need Equal, Hash, Option, Result and `leffect.format`, and
-nothing from the runtime. The ground truth is `m13-hashmap.out` and
-`m13-hashmap2.out` (§122).
+nothing from the runtime. The ground truth is `m13-hashmap.out`,
+`m13-hashmap2.out` and `m13-hashmap3.out` (§122).
 
 ### 118.1 The trie
 
@@ -32,7 +32,12 @@ without bitwise operators (CLAUDE.md, decision 196):
   to 32 children, one for each fragment, and a count. v4 has two kinds of
   branch: one packs its children with a bitmap and a popcount, and one
   has 32 slots. Leffect keeps only the slots, so it needs no popcount.
-  The difference isn't observable.
+  But each branch records which of v4's kinds it stands for, and a new
+  branch replaces it where v4 changes kinds: when a packed branch grows
+  past 16 children, and when a 32-slot branch shrinks below 8. The
+  replaced branch keeps its children. So a map that shares the branch
+  sees the same edits as in v4 (§118.4). Otherwise the kinds aren't
+  observable.
 - **Changes copy the path.** A change copies the nodes from the root to
   the entry, and shares every other node with the old map. A bucket left
   with one entry becomes a leaf, and a branch left with one leaf becomes
@@ -168,7 +173,9 @@ change. Two of v4's edges follow from this, and stay (`m13-hashmap.out`,
 - **Shared nodes.** A map made by `beginMutation` of a map in mutation
   mode shares the nodes that the first map's mutation made, and sees its
   later edits to them ("beginMutation of a map in mutation mode shares
-  its nodes").
+  its nodes"). Once the first map replaces a shared branch (§118.1), the
+  second map no longer sees its edits to that branch, but still sees its
+  edits to the nodes below it (`m13-hashmap3.out`).
 
 A map's hash is cached when the map is first hashed (§44.4). A map in
 mutation mode that is hashed or compared, and then changed, keeps its
