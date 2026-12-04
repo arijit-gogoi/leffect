@@ -113,17 +113,19 @@ The rules of §99.7 and §112.6 hold, with these points:
   module. Where v4 has a `Date` or a `DateTime.Utc`, Leffect has the
   milliseconds since the Unix epoch, UTC, as a number, as
   `Clock.currentTimeMillis` gives (§51). It is a whole number, as a JS
-  `Date` is: luv's file times have nanoseconds, and Leffect drops the
-  fraction of a millisecond, as Node's `Date` values drop it.
+  `Date` is. luv's file times have nanoseconds, and Leffect rounds them
+  to the nearest millisecond, as Node does when it makes a `Stats`
+  date (Node 26 on Windows rounded every fractional time it was given).
 - **Errors are tagged tables** with a `message` field, as
   `Cause.TimeoutError` is (§2). v4's error classes are constructors
   that take v4's fields. Each guard, such as `isPlatformError`, tests the
   TypeId field that v4's tests.
 - **Subject first.** v4's dual functions take their subject first, and
   the data-last forms are left out, as since M4 (§33.5). Requests,
-  responses, clients, commands, headers and URL parameters get methods
-  through a shared metatable, as effects and streams do:
-  `HttpClientRequest.get(url):setHeader("Accept", "text/plain")`.
+  responses, clients, headers and URL parameters get methods through a
+  shared metatable, as effects and streams do:
+  `HttpClientRequest.get(url):setHeader("Accept", "text/plain")`. A
+  command is an effect, so it has Effect's methods only (§130.1).
 - **Templates are lists** (decision 210). A JS tagged template, as in
   `ChildProcess.make` and `CommandLine.template`, receives the text
   parts and the values between them. In Lua, the text parts are a list,

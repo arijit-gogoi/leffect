@@ -134,10 +134,18 @@ alone, as several words. A Redacted value keeps the word it is in
 redacted.
 
 Text is UTF-8 bytes. The quotes U+2018 to U+201B, the C1 controls and
-U+2028 and U+2029 are matched as their UTF-8 sequences. **Indexes in
-messages count from 1** (decision 221), as Schema's paths do (decision
-147): a message names a word or a text part by its place in its Lua
-list. So `Argument 1` is the first word given to `join`, the program,
-and `template part 1` is the first text part, where v4 counts both
-from 0. A Lua string always has a value, so v4's `InvalidEscape` for
-an undefined template part can't occur.
+U+2028 and U+2029 are matched as their UTF-8 sequences.
+
+**Numbers in messages** (decision 221):
+- `Argument N` counts as argv does, in v4 and in Leffect: the program
+  is `Argument 0`, and the first argument after it is `Argument 1`. So
+  `join`'s messages, PowerShell's `--%` message and the spawner's NUL
+  check (§137.4) agree with v4's text, and with one another.
+- `template part N` names a text part by its place in the Lua list of
+  parts, so the first is `template part 1`, where v4 counts from 0. It
+  is a list index, and Lua's lists count from 1, as Schema's paths do
+  (decision 147). So are `Template part N contains an invalid escape
+  sequence`, and every other message that names a part.
+
+A Lua string always has a value, so v4's `InvalidEscape` for an
+undefined template part can't occur.

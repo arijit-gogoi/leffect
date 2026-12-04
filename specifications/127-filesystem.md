@@ -133,8 +133,13 @@ from `options.root`, default the current directory (lines 720 to 952):
   dots allowed. An excluded path is neither returned nor entered.
 - **Links.** `**` doesn't descend through a link to a directory; a
   literal segment does.
-- **Errors.** A missing directory, or one that can't be read, gives no
-  matches. Other errors fail the glob.
+- **Errors** (lines 707 to 798). A missing path, a `NotFound` or a
+  `BadResource`, gives no matches. A `PermissionDenied` gives no
+  matches below the first directory the glob lists. Before that, on
+  the root, on the literal segments before the first wildcard, and in
+  the first listing, it fails the glob. When the glob stats an entry to
+  learn whether it is a directory, any of these three errors makes the
+  entry count as a file. Other errors fail the glob.
 
 v4 keeps small state sets in bit masks. The bits change no result, so
 Leffect keeps sets in tables. v4 walks up to 16 directories at once,
