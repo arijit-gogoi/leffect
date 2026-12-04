@@ -123,9 +123,9 @@ The rules of §99.7 and §112.6 hold, with these points:
   that take v4's fields. Each guard, such as `isPlatformError`, tests the
   TypeId field that v4's tests.
 - **Subject first.** v4's dual functions take their subject first, and
-  the data-last forms are left out, as since M4 (§33.5). HTTP requests
-  and responses get methods through a shared metatable, as effects and
-  streams do: `HttpClientRequest.get(url):setHeader("Accept",
+  the data-last forms are left out, as since M4 (§33.5). HTTP clients,
+  requests and responses get methods through a shared metatable, as
+  effects and streams do: `HttpClientRequest.get(url):setHeader("Accept",
   "text/plain")`. Headers and URL parameters stay plain data, as in v4,
   with module functions only, so no header name can hide a method. A
   command is an effect, so it has Effect's methods only (§130.1).

@@ -15,7 +15,7 @@ wire, HTTP/1.1 on luv's TCP, is §137.11.
 | `HttpMethod`, `HttpStatus`, `Mime`, `Etag` | `http/httpmethod.lua`, `http/httpstatus.lua`, `http/mime.lua`, `http/etag.lua` | §133.7 |
 | `HttpBody`, `HttpIncomingMessage` | `http/httpbody.lua`, `http/httpincomingmessage.lua` | §133.8, §133.9 |
 | `ProblemDetails`, `HttpTraceContext`, `Template` | `http/problemdetails.lua`, `http/httptracecontext.lua`, `http/template.lua` | §133.10 |
-| `HttpClient`, `HttpClientRequest`, `HttpClientResponse`, `HttpClientError`, `FetchHttpClient` | `http/httpclient*.lua` | §134 |
+| `HttpClient`, `HttpClientRequest`, `HttpClientResponse`, `HttpClientError` | `http/httpclient.lua`, `http/httpclientrequest.lua`, `http/httpclientresponse.lua`, `http/httpclienterror.lua` | §134 |
 | `HttpServer`, `HttpServerRequest`, `HttpServerResponse`, `HttpServerError`, `HttpServerRespondable`, `HttpEffect`, `HttpMiddleware`, `HttpPlatform`, `HttpStaticServer` | `http/httpserver*.lua`, `http/httpeffect.lua`, `http/httpmiddleware.lua`, `http/httpplatform.lua`, `http/httpstaticserver.lua` | §135 |
 | `HttpRouter`, `FindMyWay`, `Multipart`, `MultipartParser` | `http/httprouter.lua`, `http/findmyway.lua`, `http/multipart.lua`, `http/multipartparser.lua` | §136 |
 
