@@ -167,11 +167,15 @@ M11 leaves these parts of v4's Schema out. Each can come later, on its own.
 - **Middleware.** `middlewareDecoding`, `middlewareEncoding`,
   `catchDecoding`, `catchEncoding` and their `WithContext` forms; `link`,
   `linkDecoding` and `compose`.
-- **JSON.** `Json`, `MutableJson`, `fromJsonString`,
-  `UnknownFromJsonString`, `toCodecJson`, `toCodecStringTree`,
+- **JSON.** `toCodecJson`, `toCodecStringTree`,
   `toJsonSchemaDocument` and `toStandardJSONSchemaV1`, and the
-  `JsonSchema` and `SchemaRepresentation` modules. Leffect has no JSON
-  parser, and JSON Schema is a large piece of its own.
+  `JsonSchema` and `SchemaRepresentation` modules. They turn schemas
+  into JSON codecs and documents, and JSON Schema is a large piece of
+  its own. M14 adds a JSON parser, and with it builds `Json`,
+  `MutableJson`, `JsonObject` and `fromJsonString`, and
+  `SchemaGetter.parseJson`, `stringifyJson` and
+  `SchemaTransformation.fromJsonString` (§133.1).
+  `UnknownFromJsonString` is internal in 4.1.5.
 - **Derivations.** `toArbitrary`, which needs fast-check; `toEquivalence`;
   `toFormatter`; `toIso` and the optics; `toDifferJsonPatch`;
   `toEncoderXml`; `toRepresentation` and code generation; the

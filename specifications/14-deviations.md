@@ -143,7 +143,8 @@ Part I (the runtime, M1) of the [Leffect specifications](README.md).
 | Net inputs (M14) | `Uint8Array` bytes and tuples as inputs | A string is text; bytes come through the `*FromBytes` functions; a list of numbers is a tuple | A Lua string doesn't say whether it holds text or bytes (decision 235, §132.2). |
 | DNS records (M14) | c-ares, which finds the system's name servers on every OS | A DNS client in Lua, which reads `/etc/resolv.conf`; on Windows `resolve` needs `nameServers` | luv has no record queries (decision 236, §137.10). |
 | Named IPv6 zones (M14) | Node's interface list gives each interface's scope id | Linux reads `/sys/class/net`; elsewhere the name is matched through `if_indextoname`, which on Windows knows LUID names only | luv's interface list has no scope ids (decision 237, §137.10). |
-| JSON schemas (M14) | `Schema.toCodecJson`, `fromJsonString`, `RecordFromUrlParams`, `JsonFromUrlParamsField` and `catchDecoding` | JSON is parsed by `leffect.json`, then decoded by the schema as it is | M11 left them out (decisions 238 and 245, §133.1). |
+| The Json module (M14) | JS's global `JSON`, whose `parse` and `stringify` throw; `stringify` returns `undefined` for a function | A `Json` module whose `parse` and `stringify` return Results; null reads as nil; on Lua 5.4 a whole number up to 2^53 reads as an integer; a function at the top level fails | Lua has no global `JSON`, and Leffect's data functions don't raise (decisions 256 and 257, §133.1). |
+| JSON schemas (M14) | `Schema.toCodecJson`, `RecordFromUrlParams`, `JsonFromUrlParamsField` and `catchDecoding` | JSON is parsed by `Json.parse`, then decoded by the schema as it is | They stay left out (§95, decisions 238 and 245, §133.1). |
 | Form data (M14) | The Web's `FormData`, `File` and `Blob` | A list of `{ name, value }` entries, each value a string or a file table | Lua has no Web types (decision 239, §133.8). |
 | Cookie dates (M14) | `Expires` read by V8's lenient `Date` parser, in the host's zone when the text has none | IMF-fixdate, RFC 850, asctime and ISO 8601; a date without a zone is UTC | Lua has no date parser, and the host's zone made v4's answer differ by host (decision 240, §133.5). |
 | Redacted names (M14) | Strings, or RegExps | Strings, or functions of the name | Lua has no RegExp (decision 248, §133.2). |
@@ -227,9 +228,10 @@ Everything else follows 4.1.5:
 - **The cost of a wake pass (M4):** each pass walks its line from the start.
   v4's Semaphore keeps a lower bound on the requests, so that a scan can stop
   early. Add that, or an index, if a benchmark asks for it.
-- **Schema's left-out parts (M11):** the class family, JSON and JSON
-  Schema, the derivations, Standard Schema, middleware, and the leaf
-  schemas of other modules (§95). Each can come on its own when asked for.
+- **Schema's left-out parts (M11):** the class family, the JSON
+  codecs and JSON Schema, the derivations, Standard Schema, middleware,
+  and the leaf schemas of other modules (§95). Each can come on its own
+  when asked for.
 - **Equivalence and Data (M5):** v4's `Equivalence` module (combinators
   for equivalence functions) and `Data` (structural classes and tagged
   errors) build on Equal. M5 leaves both out, and so `makeCompareSet` and

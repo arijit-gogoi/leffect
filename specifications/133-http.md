@@ -22,22 +22,93 @@ wire, HTTP/1.1 on luv's TCP, is §137.11.
 ### 133.1 JSON
 
 HTTP reads JSON bodies, and Leffect could only write JSON (§77). M14
-adds a private parser, `leffect.json`, beside the writer of
-`leffect.format` (decision 204). It reads RFC 8259 JSON, as JS's
-`JSON.parse` does: objects become tables, arrays become lists with `n`
-(§77), strings are UTF-8, with `\u` escapes and their surrogate pairs
-joined, and numbers are Lua numbers. JSON's `null` becomes nil, so an
-object member that is null is absent, and an array keeps its length in
-`n`. A failure gives JS's `SyntaxError` message for the same text, so
-an HTTP error that quotes it matches v4's. One form changes on a round
-trip: an empty object reads as an empty table, and the writer writes an
-empty table as `[]`.
+adds a public module, `Json`, in `src/leffect/json.lua`, exported from
+`init.lua`, so that Schema and user code can read JSON too (decision
+256). It takes the shape of JS's global `JSON`, since v4 has no JSON
+module of its own: `parse` and `stringify`. Each returns a Result
+(§68), so neither raises:
+- **`Json.parse(text, reviver)`** reads RFC 8259 JSON as JS's
+  `JSON.parse` does. Objects become tables, and arrays become lists
+  with `n` (§77). Strings are UTF-8: a `\u` escape is encoded as UTF-8,
+  and a surrogate pair is joined first; a lone surrogate is encoded as
+  its own three bytes, as JS keeps it. JSON's `null` becomes nil, so an
+  object member that is null is absent, and an array keeps its length
+  in `n`. A failure is `Result.fail({ _tag = "SyntaxError", message =
+  m })`, where `m` is Node 18's message for the same text, such as
+  `Unexpected token } in JSON at position 5` or `Unexpected end of JSON
+  input`, with positions counted in UTF-16 units (§125.4's
+  `leffect.jstext`). Node 18 is the ground truth, as for the rest of
+  M14, so an HTTP error that quotes a message matches v4's there. A
+  `text` that isn't a string fails as JS fails on `String(text)`.
+- **The reviver**, when given, is called as JS calls it, depth first,
+  children before their holder: `reviver(key, value, holder)`, where
+  `key` is an object member's name or an array item's index from 1, and
+  the whole text's value comes last with the key `""`. Its result
+  replaces the value; nil removes an object member and leaves a hole in
+  an array, whose `n` stays.
+- **Numbers.** A number reads as JS reads it, to the nearest double, so
+  `1e400` is the infinity and `-0` is the float -0. On Lua 5.4, a
+  number written without a fraction or an exponent whose magnitude is
+  at most 2^53 is an integer, so that `leffect.format` writes it back
+  as it was; any other number is a float. LuaJIT has only doubles.
+- **`Json.stringify(value, replacer, space)`** writes with
+  `leffect.format`'s JSON writer (§77.3) and its rules, with three
+  changes that make it JS's `JSON.stringify`. A table on the path
+  being written, a cycle, fails with `Result.fail({ _tag =
+  "TypeError", message = "Converting circular structure to JSON" })`,
+  where the loggers' writer prints `null`. A top-level value that JSON
+  can't hold, a function, a thread or a userdata, fails with the
+  message `Value cannot be represented as JSON`, where JS returns
+  `undefined`. And a table with a `toJSON` method is written as what
+  `value:toJSON(key)` returns, as JS does. Keys are written in
+  `leffect.format`'s order, since Lua tables keep none.
+- **The replacer** is a function, called as JS calls it,
+  `replacer(key, value, holder)`, the top level first with the key
+  `""`, its result written in the value's place; or a list of keys,
+  numbers among them turned into strings, which keeps only those object
+  members, in the list's order.
+- **`space`** indents as JS indents: a number gives that many spaces,
+  at most 10, and less than 1 gives none; a string gives its first 10
+  UTF-16 units.
 
-HTTP's JSON schema helpers parse with this parser, then decode the
-value with the schema as it is. v4 first turns the schema into a JSON
-codec with `Schema.toCodecJson`, which M11 left out (§95), so a schema
-of JSON's own types decodes the same, and one that needs JSON encodings
-of other types, such as dates, doesn't (decision 238).
+Two forms change on a round trip: an empty object reads as an empty
+table, which `stringify` writes as `[]`; and object members come back
+in `leffect.format`'s order, not the text's.
+
+**Schema's JSON names** (decision 258). With a parser, M14 builds the
+seven names of v4's Schema modules that parsing unlocks, which M11
+left out (§95):
+- `Schema.Json`, a declaration (§94.5) whose expected text is `JSON
+  value`. It accepts nil, a string, a boolean, a finite number, and a
+  table without a metatable whose keys are all strings or which
+  `leffect.format`'s list rule reads as a list, with each value JSON in
+  turn. A cycle is rejected, as v4's `isJson` rejects it, and a table
+  reached twice without a cycle is accepted. `Schema.MutableJson` is
+  the same schema, since Lua has no readonly tables, and
+  `Schema.JsonObject` is `Record(String, Json)`.
+- `SchemaGetter.parseJson(options)` parses a present string with
+  `Json.parse` and `options.reviver`. A failure is
+  `InvalidValue({ expected = "a valid JSON string" }, input, options)`,
+  so the message is `Expected a valid JSON string`, and the parser's
+  own message is dropped, as in v4. It skips `none()`.
+- `SchemaGetter.stringifyJson(options)` writes a present value with
+  `Json.stringify`, `options.replacer` and `options.space`. A failure
+  is `InvalidValue({ expected = "a JSON-serializable value" }, input,
+  options)`. It skips `none()`.
+- `SchemaTransformation.fromJsonString(options)` is
+  `Transformation(parseJson(options), stringifyJson(options))`.
+- `Schema.fromJsonString(schema, options)` is a string, annotated with
+  the expected text `a string that will be decoded as JSON`,
+  `decodeTo(schema, SchemaTransformation.fromJsonString(options))`.
+
+`Schema.UnknownFromJsonString` is internal in 4.1.5, so it isn't
+built. `toCodecJson`, `toCodecStringTree` and JSON Schema stay left
+out: they turn schemas into JSON codecs and documents, which is work of
+its own. So HTTP's JSON schema helpers parse with `Json.parse`, then
+decode the value with the schema as it is. v4 first turns the schema
+into a JSON codec with `Schema.toCodecJson`, so a schema of JSON's own
+types decodes the same, and one that needs JSON encodings of other
+types, such as dates, doesn't (decision 238).
 
 ### 133.2 Redaction
 

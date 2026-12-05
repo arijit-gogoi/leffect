@@ -182,8 +182,9 @@ The named modules import modules that Leffect lacks. M14 settles each
   (§126.4).
 - **DateTime** is replaced by milliseconds (§125.4).
 - **JSON parsing.** HTTP reads JSON bodies, and Leffect can write JSON
-  (`leffect.format`, §77) but not read it (§95). M14 adds a private
-  parser, `leffect.json` (§133.1).
+  (`leffect.format`, §77) but not read it (§95). M14 adds a public
+  module, `Json`, with `parse` and `stringify`, which Schema uses too
+  (§133.1, decision 256).
 - **Bytes, Base64, Hex and SHA-1** are private helpers, in
   `leffect.bytes`: Base64 for basic auth and WebSocket keys, Hex for DNS
   names and Etags, SHA-1 for the WebSocket handshake. They use no

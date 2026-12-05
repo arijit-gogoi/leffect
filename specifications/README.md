@@ -18,7 +18,8 @@ day as its approval:
   HashMap and HashSet.
 
 The M14 design (Part XIV, §125–§141) was drafted on 2026-12-04 and
-2026-12-05, and waits for the user's approval.
+2026-12-05, and approved on 2026-12-05, with a public JSON parser added
+(§133.1).
 
 **Reference:** Effect 4.1.5, which is the `effect@4.1.5` tag of
 `Effect-TS/effect` (commit `e3aca1f`). The files are
@@ -291,7 +292,9 @@ provides. `leffect.luv` provides them on luv, porting
 with HTTP/1.1, WebSockets and a DNS client written in Lua. luv has no
 TLS and no zlib, so M14 has no `https:` and no compression. M14 builds
 719 of the 761 names; §138 lists the 42 it leaves out, §14 the
-deviations, and §141 the decisions taken on the user's behalf.
+deviations, and §141 the decisions taken on the user's behalf. It also
+adds a public `Json` module, and with it seven JSON names of Schema
+that M11 left out (§133.1).
 
 | File | Sections |
 |---|---|
@@ -301,7 +304,7 @@ deviations, and §141 the decisions taken on the user's behalf.
 | [130-process.md](130-process.md) | §130 process: commands, the spawner, command lines |
 | [131-socket.md](131-socket.md) | §131 socket: sockets, WebSockets, servers, datagrams |
 | [132-net.md](132-net.md) | §132 net: addresses, hosts, networks, DNS |
-| [133-http.md](133-http.md) | §133 HTTP: the model and its data |
+| [133-http.md](133-http.md) | §133 HTTP: the model and its data, and JSON |
 | [134-httpclient.md](134-httpclient.md) | §134 The client |
 | [135-httpserver.md](135-httpserver.md) | §135 The server, §136 The router and multipart bodies |
 | [137-luv.md](137-luv.md) | §137 leffect.luv |

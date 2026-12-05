@@ -181,7 +181,8 @@ specifications/     -- the runtime design, one file per topic
   TxSubscriptionRef, TxReentrantLock, TxPriorityQueue, and TxHashMap
   and TxHashSet.
 - **M14, platform:** FileSystem, Path, Terminal, Stdio and PlatformError,
-  with ByteSize, Redacted and Runtime; child processes and command lines;
+  with ByteSize, Redacted and Runtime; a public JSON parser, `Json`, and
+  Schema's JSON names; child processes and command lines;
   TCP, UDP and WebSocket sockets; addresses and DNS; HTTP's client,
   server, router and multipart; and the luv layers for all of them, in
   `leffect.luv`, with HTTP/1.1 and WebSockets written in Lua.
@@ -233,7 +234,8 @@ specifications/     -- the runtime design, one file per topic
     PlatformError, Redacted, ByteSize and Runtime, FileSystem and Path,
     Terminal and Stdio, process, socket, net, HTTP's data, client,
     server, router and multipart, the luv layers, the names left out,
-    and the M14 spec list. It awaits the user's approval.
+    and the M14 spec list, with the `Json` module in §133.1. The user
+    approved it on 2026-12-05.
 
   Follow it. Propose changes to the specifications before deviating in code.
 - Effect v4's source, pinned to Effect 4.1.5: the `effect@4.1.5` tag of
